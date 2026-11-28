@@ -182,6 +182,42 @@ def played(df):
     return df[(mins > 0) & ~dnp]
 
 
+def team_adjust(sched, lam=4.0):
+    """Schedule adjusted scoring for each Big Ten team: a ridge fit of every completed Division I game this
+    season (points = average + offense of the scorer + defense of the opponent + home), then each team's
+    points for and against an average Big Ten opponent on a neutral floor, centered on the Big Ten conference
+    average of 74 so early season blowouts against weak teams do not inflate team unit projections."""
+    import numpy as np
+    d = sched[sched['status_type_completed'].fillna(False).astype(bool)].copy()
+    for c in ['home_score', 'away_score']:
+        d[c] = pd.to_numeric(d[c], errors='coerce')
+    d = d.dropna(subset=['home_id', 'away_id', 'home_score', 'away_score'])
+    if len(d) < 50:
+        return {}
+    teams = sorted(set(d['home_id']) | set(d['away_id']))
+    ix = {t: i for i, t in enumerate(teams)}
+    n = len(teams)
+    rows, y = [], []
+    for _, g in d.iterrows():
+        neu = bool(g['neutral_site']) if pd.notna(g.get('neutral_site')) else False
+        rows.append((ix[g['home_id']], ix[g['away_id']], 0 if neu else 1)); y.append(g['home_score'])
+        rows.append((ix[g['away_id']], ix[g['home_id']], 0 if neu else -1)); y.append(g['away_score'])
+    X = np.zeros((len(rows), 2 * n + 1))
+    for r, (o, de, h) in enumerate(rows):
+        X[r, o] = 1; X[r, n + de] = 1; X[r, 2 * n] = h
+    y = np.array(y, float)
+    mu = y.mean()
+    b = np.linalg.solve(X.T @ X + lam * np.diag([1.0] * (2 * n) + [0.0]), X.T @ (y - mu))
+    off, dfn = b[:n], b[n:2 * n]
+    bi = [ix[t] for t in ID2K if t in ix]
+    if not bi:
+        return {}
+    pf = {ID2K[t]: mu + off[ix[t]] + dfn[bi].mean() for t in ID2K if t in ix}
+    pa = {ID2K[t]: mu + dfn[ix[t]] + off[bi].mean() for t in ID2K if t in ix}
+    mpf, mpa = sum(pf.values()) / len(pf), sum(pa.values()) / len(pa)
+    return {k: {'apf': r1(74 + pf[k] - mpf), 'apa': r1(74 + pa[k] - mpa)} for k in pf}
+
+
 def compute_curstats(box, sched, match, prev):
     b = box[box['team_id'].isin(ID2K.keys())].copy()
     b = played(b)
@@ -215,8 +251,11 @@ def compute_curstats(box, sched, match, prev):
         if rows:
             n = len(rows)
             teams[k] = {'g': n, 'pf': r1(sum(p for p, _ in rows) / n), 'pa': r1(sum(a for _, a in rows) / n),
-                        'ofp': r1(sum(min(20, 0.5 * max(0, p - 48)) for p, _ in rows) / n),
-                        'dfp': r1(sum(max(0, 20 - 0.5 * max(0, a - 55)) for _, a in rows) / n)}
+                        'ofp': r1(sum(10 + (p - 74) for p, _ in rows) / n),   # 10 at 74 points, 1 per point, no floor or ceiling
+                        'dfp': r1(sum(10 - (a - 74) for _, a in rows) / n)}
+    for k, a in team_adjust(sched).items():
+        if k in teams:
+            teams[k] = {**teams[k], **a}
     bt = done[done['home_id'].isin(ID2K.keys()) | done['away_id'].isin(ID2K.keys())]
     as_of = mdY(dt.datetime.strptime(bt['ymd'].max(), '%Y-%m-%d')) if len(bt) else (prev or {}).get('asOf', '')
     return {'asOf': as_of, 'players': players, 'teams': teams}, unmatched
