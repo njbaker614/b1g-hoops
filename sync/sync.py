@@ -531,7 +531,7 @@ def main():
         gl = build_gamelog(box, sched, match, base, old)
         if gl != old:
             n27 = sum(1 for v in gl.values() if isinstance(v, list) for r in v if r[0] == 2027)
-            if a.dry_run:
+            if a.dry_run or db is None:  # never write the site file during a test run
                 log(f"[dry run] game log: {n27} games this season, through {gl['_meta']['asOf']}")
             else:
                 with open(gl_path, 'w') as f:
