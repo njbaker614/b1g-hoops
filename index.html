@@ -1030,23 +1030,27 @@ function vHome(){
     <li>A round is each Big Ten team's next conference game. Round 1 is every team's first league game, Round 2 every team's second, and so on through Round 20. Because teams play on different days, rounds overlap: Round 1 runs ${fmtD(ROUNDS[0].start)} – ${fmtD(ROUNDS[0].end)} while Round 2 runs ${fmtD(ROUNDS[1].start)} – ${fmtD(ROUNDS[1].end)}.</li>
     <li>On the <a href="#rounds">Round Schedule</a>, a team's players and units score only in the game where that team's name is bold. A team can appear twice in a round's date window, but only its bold game counts.</li>
     <li>Standings go by win-loss record. Ties in record are broken by average points scored.</li>
+    <li><strong>Joining the league:</strong> sign in with Google or any email, then open the commissioner's invite link or enter the league password. Type your team name and coach name and tap Join the league. Only league members can see coaches, rosters, the draft and results.</li>
+    <li><strong>Team and coach names</strong> can be changed any time on the Roster Summary with Edit my names. The commissioner can rename any team.</li>
    </ol></section>
    <section><h3>Draft & rosters</h3><ol>
     <li>Every roster holds five starters (any position), two reserves, one team offense and one team defense. Offense and defense can come from different schools, such as Purdue offense with Indiana defense.</li>
     <li>The draft is nine rounds, run one of two ways as chosen by the commissioner. <strong>Snake</strong> (the main format): the order reverses every round, so the last pick of Round 1 also gets the first pick of Round 2. <strong>Straight, NFL-style</strong>: the same order every round. This season: ${draftTypeName()}. Each coach takes seven players, one offense and one defense in any order.</li>
     <li>Each pick is on a clock: 45, 60, 90 or 120 seconds, set by the commissioner (90 by default), or no time limit; this season: ${secTxt()}. The clock restarts after every pick. If time runs out, the pick is made automatically: the highest ranked player still available (by Rank in the Player Pool). Once a coach's remaining picks are needed for his team offense and defense, the auto pick takes the highest projected unit he still needs instead.</li>
+      <li><strong>Coaches make their own picks.</strong> When you are on the clock, the Draft Board shows your pick list on your phone or computer; tap a player or team to draft it. Keep the Draft Board open during the draft. When it is your turn, the page alerts you with "Your pick!"</li>
+      <li><strong>The commissioner runs the draft.</strong> He can make a pick for any coach (for example, if a phone dies or a coach texts in his pick), pause the draft at any time, and undo the last pick. The draft starts once every spot in the league is filled.</li>
     <li>If a pick was entered wrong, the commissioner can fix it on the Draft Board, during or after the draft, by swapping in an undrafted player for a player, or a team for a team of the same kind. The pick keeps its spot and the fix is logged on Roster Changes.</li>
     <li>Add and drop free agents any time during the regular season. Moves take effect the next round that has not started.</li>
     <li>Send roster moves to the commissioner, who approves them, logs them on <a href="#roster-changes">Roster Changes</a> and updates the <a href="#rosters">Roster Summary</a>.</li>
     <li>If two coaches ask for the same free agent, the first request wins.</li>
-    <li>Lineups (starter and reserve swaps, reserve order) can be changed until the first game of the round tips off. The Round Schedule shows each game's tip time and marks the earliest game of every round. Changes made after that count from the next round. No new lineup means last round's lineup carries over.</li>
+    <li><strong>Coaches set their own lineups</strong> on the <a href="#rosters">Roster Summary</a> (starter and reserve swaps, reserve order) until the first game of the round tips off. The Round Schedule shows each game's tip time and marks the earliest game of every round. Changes made after that count from the next round. No new lineup means last round's lineup carries over. The commissioner can also set or fix any team's lineup.</li>
    </ol></section>
    <section><h3>Injuries & reserves</h3><ol>
     <li>If a starter logs 0 minutes in his game for the round, the first reserve who played takes his place automatically, then the second.</li>
     <li>A starter who plays even 1 minute counts, even if he gets hurt in that game.</li>
     <li>The same applies to suspensions and any other absence.</li>
     <li>An injured starter left in the lineup goes back to scoring as soon as he appears in a box score. Ask the commissioner to move him to reserve if you don't want that.</li>
-    <li>Big Ten injury reports: <a href="https://www.rotowire.com/cbasketball/injury-report.php?conf=3" target="_blank" rel="noopener">RotoWire</a>.</li>
+    <li><strong>Injury tags</strong> appear next to player names across the site: <span class="inj inj-Q">Q</span> questionable (a game time decision), <span class="inj inj-D">D</span> doubtful (including a player out game to game with no set return), and <span class="inj inj-O">O</span> out (ruled out for a set time or longer). Tags update every morning from the <a href="https://www.covers.com/sport/basketball/ncaab/injuries" target="_blank" rel="noopener">Covers</a> injury report and team news, and the commissioner can add, change or clear any tag. Tags are a guide only; scoring always follows the box score.</li>
    </ol></section>
    <section><h3>Scoring</h3>
     <p class="small muted" style="margin-top:0">Only the five starters (or reserves subbed in) and the two team units score.</p>
@@ -1062,8 +1066,8 @@ function vHome(){
     <li>Ties use the regular-season tiebreakers.</li>
    </ol></section>
    <section><h3>Stats</h3><ol>
-    <li>Draft rankings and player research: <a href="https://barttorvik.com/" target="_blank" rel="noopener">Bart Torvik</a>. The pool here starts from CBS Sports' projected lineups and gets updated as the season moves.</li>
-    <li>Head-to-head and playoff stats come from official <a href="https://bigten.org/sports/mbball" target="_blank" rel="noopener">Big Ten</a> box scores.</li>
+    <li><strong>Draft rankings:</strong> Rank and Proj FP/game on the <a href="#player-pool">Player Pool</a> come from this league's own projection model, built from <a href="https://www.sports-reference.com/cbb/" target="_blank" rel="noopener">Sports Reference</a> stats and two seasons of box scores, and updated daily with this season's games. "How projections work" on the Player Pool explains it. Team offense and defense projections use <a href="https://barttorvik.com/" target="_blank" rel="noopener">Bart Torvik</a>'s ratings. The player pool starts from CBS Sports' projected lineups and is updated as the season moves.</li>
+    <li><strong>Box scores fill in automatically</strong> within a couple of hours after each game, from ESPN box scores. The commissioner reviews each round on Round Results, corrects anything that differs, and marks the round final. If sources disagree, the official <a href="https://bigten.org/sports/mbball" target="_blank" rel="noopener">Big Ten</a> box score counts.</li>
    </ol></section>
   </div>`;
 }
