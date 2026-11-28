@@ -251,8 +251,8 @@ def compute_curstats(box, sched, match, prev):
         if rows:
             n = len(rows)
             teams[k] = {'g': n, 'pf': r1(sum(p for p, _ in rows) / n), 'pa': r1(sum(a for _, a in rows) / n),
-                        'ofp': r1(sum(10 + (p - 74) for p, _ in rows) / n),   # 10 at 74 points, 1 per point, no floor or ceiling
-                        'dfp': r1(sum(10 - (a - 74) for _, a in rows) / n)}
+                        'ofp': r1(sum(10 + 0.5 * (p - 74) for p, _ in rows) / n),   # 10 at 74 points, 0.5 per point, no floor or ceiling
+                        'dfp': r1(sum(10 - 0.5 * (a - 74) for _, a in rows) / n)}
     for k, a in team_adjust(sched).items():
         if k in teams:
             teams[k] = {**teams[k], **a}
