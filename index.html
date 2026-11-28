@@ -863,11 +863,15 @@ const coachById=id=>S.cfg.coaches.find(c=>c.id===id);
 const coachName=id=>coachById(id)?.name||'Open slot';
 const coachTeam=id=>coachById(id)?.team||'';
 function emptyRoster(){return {starters:[],reserves:[],off:'',def:''}}
+const canMove=cid=>!!cid&&(S.admin||(ON_SITE&&myCid()===cid)); // coaches move on the website, where the database rules allow it
 function rosterBase(cid){return S.rosters[cid]||emptyRoster()}
 function coachDoc(cid){const uid=S.links[cid];const d=uid&&S.coachlu[uid];return d&&d.cid===cid?d:null}
 function arrange(base,a){if(!a)return base;const set=[...base.starters,...base.reserves];const inS=new Set(set);const s=(a.starters||[]).filter(x=>inS.has(x)),r=(a.reserves||[]).filter(x=>inS.has(x)&&!s.includes(x));const used=new Set([...s,...r]);
   for(const x of set){if(used.has(x))continue;(base.starters.includes(x)&&s.length<5?s:r).push(x);used.add(x)}while(s.length>5)r.unshift(s.pop());while(s.length<5&&r.length&&base.starters.length>=5)s.push(r.shift());return {...base,starters:s,reserves:r}}
-function rosterAt(cid,t){const base=rosterBase(cid);const d=coachDoc(cid);if(!d)return base;const h=(d.hist||[]).filter(x=>x.ts<=t&&x.ts>(base.ts||0)).sort((a,b)=>b.ts-a.ts)[0];return arrange(base,h)}
+function undoMoves(r,later){r=structuredClone(r);for(const c of later){const [ty,dv]=(c.drop||'').split(':');const av=(c.add||'').split(':')[1];
+    if(ty==='P'){let i=r.starters.indexOf(av);if(i>=0)r.starters[i]=dv;else{i=r.reserves.indexOf(av);if(i>=0)r.reserves[i]=dv}}if(ty==='O'&&r.off===av)r.off=dv;if(ty==='D'&&r.def===av)r.def=dv}return r}
+function rosterAt(cid,t){let base=rosterBase(cid);const mine=(S.changes||[]).filter(c=>c.coach===cid&&c.drop&&c.add);const later=mine.filter(c=>c.ts>t).sort((a,b)=>b.ts-a.ts);
+  if(later.length){base=undoMoves(base,later);base.ts=Math.max(0,...mine.filter(c=>c.ts<=t).map(c=>c.ts))}const d=coachDoc(cid);if(!d)return base;const h=(d.hist||[]).filter(x=>x.ts<=t&&x.ts>(base.ts||0)).sort((a,b)=>b.ts-a.ts)[0];return arrange(base,h)}
 function rosterOf(cid){if(S.preview===cid&&S.prevArr)return arrange(rosterBase(cid),S.prevArr);return rosterAt(cid,Date.now())}
 function myCid(){if(S.preview)return S.preview;if(!S.me)return null;const e=Object.entries(S.links).find(([c,u])=>u===S.me);return e&&S.cfg.coaches.some(c=>c.id===e[0])?e[0]:null}
 function canEditLineup(cid){return S.admin||(myCid()===cid&&!!(S.me||S.preview))}
@@ -1046,10 +1050,9 @@ function vHome(){
       <li><strong>The commissioner runs the draft.</strong> He can make a pick for any coach (for example, if a phone dies or a coach texts in his pick), pause the draft at any time, and undo the last pick. The draft starts once every spot in the league is filled.</li>
     <li><strong>Missing the draft:</strong> if a coach is not there when he is on the clock, the clock runs out and the auto pick takes the highest ranked player he can use. With no time limit, the commissioner picks for him after about 2 minutes. A coach who knows he will miss the draft can send the commissioner a ranked list ahead of time, and the commissioner will pick from it for him.</li>
     <li>If a pick was entered wrong, the commissioner can fix it on the Draft Board, during or after the draft, by swapping in an undrafted player for a player, or a team for a team of the same kind. The pick keeps its spot and the fix is logged on Roster Changes.</li>
-    <li>Add and drop free agents any time during the regular season. Moves take effect the next round that has not started.</li>
+    <li><strong>Coaches make their own roster moves</strong> on the <a href="#rosters">Roster Summary</a>: add a free agent and choose who to drop, any time during the regular season. Moves take effect the next round that has not started, and every move is posted on <a href="#roster-changes">Roster Changes</a>. The commissioner can also make or fix moves for any team.</li>
     <li><strong>Playoff roster moves:</strong> teams still alive in the playoffs can keep adding and dropping free agents, same as the regular season. Moves take effect the next round that has not started. Eliminated teams' rosters are frozen.</li>
-    <li>Send roster moves to the commissioner, who approves them, logs them on <a href="#roster-changes">Roster Changes</a> and updates the <a href="#rosters">Roster Summary</a>.</li>
-    <li>If two coaches ask for the same free agent, the first request wins.</li>
+    <li>Free agents are first come, first served: once a coach adds a player, he is off the free agent list.</li>
     <li><strong>No trades</strong> between coaches this season. Roster changes are free agent adds and drops only.</li>
     <li><strong>Coaches set their own lineups</strong> on the <a href="#rosters">Roster Summary</a> (starter and reserve swaps, reserve order) until the first game of the round tips off. The Round Schedule shows each game's tip time and marks the earliest game of every round. Changes made after that count from the next round. No new lineup means last round's lineup carries over. The commissioner can also set or fix any team's lineup.</li>
    </ol></section>
@@ -1331,7 +1334,7 @@ function slpRow(o){ // o:{k, slot, zone, i, edit, sel, pts, proj, act, actLab, a
 }
 function nameEditor(cid){if(!S.nameEdit)return '';const c=coachById(cid);return `<div class="panel" style="margin:-4px 0 12px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="flex:1 1 160px">Coach name<input id="myCoachName" value="${esc(c?.name||'')}" maxlength="40"></label><label class="f" style="flex:1 1 160px">Team name<input id="myTeamName" value="${esc(c?.team||'')}" maxlength="40"></label><button class="pri" data-act="myNamesSave">Save</button><button class="ghost" data-act="myNamesCancel">Cancel</button></div><p class="tiny muted" style="margin:6px 0 0">Shown to the whole league. Leave coach name blank to use your sign in name.</p></div>`}
 function claimBox(){if(!db||!S.me||!S.cfg.coaches.length)return '';const mine=myCid();
-  if(mine){const c=coachById(mine);return S.admin?`<div class="notice" style="margin-bottom:12px">You are the commissioner and the coach of <strong>${esc(c.team||c.name)}</strong>. Roster Summary opens on your team; you can still view and fix any team. <button class="ghost" data-act="myNames">Edit my names</button></div>${nameEditor(mine)}`:`<div class="notice" style="margin-bottom:12px">You are signed in as the coach of <strong>${esc(c.team||c.name)}</strong>. Set your starters and bench any time before a round's first tip; the commissioner handles adds and drops. <button class="ghost" data-act="myNames">Edit my names</button></div>${nameEditor(mine)}`}
+  if(mine){const c=coachById(mine);return S.admin?`<div class="notice" style="margin-bottom:12px">You are the commissioner and the coach of <strong>${esc(c.team||c.name)}</strong>. Roster Summary opens on your team; you can still view and fix any team. <button class="ghost" data-act="myNames">Edit my names</button></div>${nameEditor(mine)}`:`<div class="notice" style="margin-bottom:12px">You are signed in as the coach of <strong>${esc(c.team||c.name)}</strong>. Set your starters and bench any time before a round's first tip; make adds and drops on this page. <button class="ghost" data-act="myNames">Edit my names</button></div>${nameEditor(mine)}`}
   if(S.admin)return '';
   const open=S.cfg.coaches.filter(c=>!S.links[c.id]&&!c.joined);const started=(S.draft.picks||[]).length>0;const size=leagueSize()||EXPECTED;const spots=size?size-S.cfg.coaches.length:0;
   const mineJ=S.coachlu[S.me];if(mineJ&&mineJ.join&&!S.cfg.coaches.some(c=>c.id===mineJ.cid))return `<div class="notice warn" style="margin-bottom:12px">The league filled up before your spot was saved. Ask the commissioner to open another spot. <button class="ghost" data-act="joinCancel">Cancel my request</button></div>`;
@@ -1343,7 +1346,7 @@ function claimBox(){if(!db||!S.me||!S.cfg.coaches.length)return '';const mine=my
 function vRosters(){
   const cs=S.cfg.coaches;if(!cs.length)return dataNote()+head('Roster Summary','')+noCoaches();
   S.slp=S.slp||{tab:'team',rd:null,f:'P',q:''};if(!S.slp.rd)S.slp.rd=effRound()||NROUNDS;
-  if(!cs.some(c=>c.id===S.rosterView)){const m=myCid();S.rosterView=m&&cs.some(c=>c.id===m)?m:cs[0].id}
+  {const m=myCid();const mineOK=m&&cs.some(c=>c.id===m);if(!cs.some(c=>c.id===S.rosterView)||(mineOK&&S.rvAuto&&S.rosterView===S.rvAuto&&S.rosterView!==m)){S.rosterView=mineOK?m:cs[0].id;S.rvAuto=mineOK?null:S.rosterView}}
   const cid=S.rosterView,c=coachById(cid),tab=S.slp.tab,rn=S.slp.rd,R=ROUNDS[rn-1];
   const hue=hueOf(c.name+c.team);
   const tabsDef=[['matchup','Matchup','⚔'],['team','Team','◉'],['league','League','★'],['players','Players','☰']];
@@ -1353,7 +1356,7 @@ function vRosters(){
   const teamHead=`<div class="shead"><span class="sava" style="background:hsl(${hue} 55% 38%)">${initials(c.team||c.name)}</span>
     <div class="shn"><div class="sht">${esc(c.team||c.name)}</div><div class="s2">${esc(c.name)}</div></div>
     <select id="slpTeam" class="ssel" aria-label="Team">${cs.map(x=>`<option value="${x.id}"${x.id===cid?' selected':''}>${esc(x.team||x.name)} · ${esc(x.name)}</option>`).join('')}</select>
-    ${S.admin?`<button class="sicon" data-act="slpTab" data-t="players"><span aria-hidden="true">⇄</span><span>Waiver</span></button>`:''}</div>`;
+    ${canMove(cid)?`<button class="sicon" data-act="slpTab" data-t="players"><span aria-hidden="true">⇄</span><span>Waiver</span></button>`:''}</div>`;
   let body='';
   if(tab==='team')body=slpTeam(cid,rn,R,rdSel);
   else if(tab==='matchup')body=slpMatchup(cid,rn,R,rdSel);
@@ -1375,7 +1378,7 @@ function slpTeam(cid,rn,R,rdSel){
   const unitRow=(t,k)=>slpRow({k:k?t+':'+k:'',slot:t==='O'?'OFF':'DEF',zone:'u',i:0,edit:false,proj:k?(gu(t,k,rn)?.mean??(t==='O'?TPROJ[k].ofp:TPROJ[k].dfp)):null,rng:k?gu(t,k,rn):null,
     pts:sc&&k?(t==='O'?sc.off:sc.def):null,act:mv&&dropKind===t&&k?'mvPickDrop':null,actLab:'Drop',actCls:'drop'});
   const projTot=lineupProj(r,rn);
-  const banner=mv?`<div class="sban"><span>Adding <strong>${esc(itemText(mv.add))}</strong>${mv.drop?`, dropping <strong>${esc(itemText(mv.drop))}</strong>`:'. Tap − next to who should be dropped.'}</span><span class="row" style="gap:6px">${mv.drop?'<button class="steal" data-act="move">Approve</button>':''}<button class="sghost" data-act="mvCancel">Cancel</button></span></div>`:'';
+  const banner=mv?`<div class="sban"><span>Adding <strong>${esc(itemText(mv.add))}</strong>${mv.drop?`, dropping <strong>${esc(itemText(mv.drop))}</strong>`:'. Tap − next to who should be dropped.'}</span><span class="row" style="gap:6px">${mv.drop?`<button class="steal" data-act="move">${S.admin?'Approve':'Confirm move'}</button>`:''}<button class="sghost" data-act="mvCancel">Cancel</button></span></div>`:'';
   return `${banner}<div class="srow0"><div><div class="ssec">Starters</div><div class="s2">${edit?'Tap a position button, then tap another player to swap. Or drag a row.':locked?`Round ${rn} lineup is locked.`:'Read only.'}</div></div>${rdSel}</div>
    <div class="scols"><span></span><span></span><span></span><span>Proj</span><span>Pts</span>${mv?'<span></span>':''}</div>
    ${Array.from({length:5},(_,i)=>rowFor(r.starters[i]||'','s',i)).join('')}
@@ -1407,11 +1410,11 @@ function slpPlayers(cid){
   if(f==='P')ks=allPlayers().filter(p=>!own['P:'+p.id]&&(!q||`${p.name} ${p.team} ${T[p.team].n}`.toLowerCase().includes(q))).sort((a,b)=>(pj(b.id)?.fpg??-1)-(pj(a.id)?.fpg??-1)).map(p=>'P:'+p.id);
   else ks=TEAMS.filter(t=>!own[f+':'+t.k]&&(!q||`${t.n} ${t.k}`.toLowerCase().includes(q))).sort((a,b)=>f==='O'?TPROJ[b.k].ofp-TPROJ[a.k].ofp:TPROJ[b.k].dfp-TPROJ[a.k].dfp).map(t=>f+':'+t.k);
   const chips=[['P','Players'],['O','Offense'],['D','Defense']].map(([k,l])=>`<button class="schip${f===k?' on':''}" data-act="slpF" data-f="${k}">${l}</button>`).join('');
-  return `<div class="srow0"><div><div class="ssec">Free agents</div><div class="s2">${S.admin?`Tap + to add to ${esc(coachName(cid))}, then choose who to drop.`:'Available players and teams.'}</div></div></div>
+  return `<div class="srow0"><div><div class="ssec">Free agents</div><div class="s2">${canMove(cid)?(S.admin?`Tap + to add to ${esc(coachName(cid))}, then choose who to drop.`:'Tap + to add to your team, then choose who to drop. Every move is posted on Roster Changes.'):'Available players and teams.'}</div></div></div>
    <div class="row" style="gap:6px;margin:8px 0">${chips}<input id="slpQ" type="search" class="ssearch" placeholder="Search" value="${esc(S.slp.q||'')}"></div>
-   <div class="scols"><span></span><span></span><span></span><span>Proj</span><span>Rank</span>${S.admin?'<span></span>':''}</div>
+   <div class="scols"><span></span><span></span><span></span><span>Proj</span><span>Rank</span>${canMove(cid)?'<span></span>':''}</div>
    ${ks.slice(0,60).map(k=>{const [t,v]=k.split(':');const rk=t==='P'?pj(v)?.rk:t==='O'?TPROJ[v].ork:TPROJ[v].drk;
-     return slpRow({k,slot:'',zone:'fa',i:0,edit:false,proj:t==='P'?pj(v)?.fpg:t==='O'?TPROJ[v].ofp:TPROJ[v].dfp,pts:rk??null,act:S.admin?'mvPickAdd':null,actLab:'Add',actCls:'add'}).replace(/<span class="snum strong">([\d.]+)<\/span>/,(m,x)=>`<span class="snum">${parseInt(x)}</span>`)}).join('')||'<div class="sempty">Nothing available matches.</div>'}`;
+     return slpRow({k,slot:'',zone:'fa',i:0,edit:false,proj:t==='P'?pj(v)?.fpg:t==='O'?TPROJ[v].ofp:TPROJ[v].dfp,pts:rk??null,act:canMove(cid)?'mvPickAdd':null,actLab:'Add',actCls:'add'}).replace(/<span class="snum strong">([\d.]+)<\/span>/,(m,x)=>`<span class="snum">${parseInt(x)}</span>`)}).join('')||'<div class="sempty">Nothing available matches.</div>'}`;
 }
 function itemCard(k,slot,act,picked){
   const [t,v]=k.split(':');const eff=effRound();
@@ -1444,9 +1447,9 @@ function moveForm(){
    <p class="tiny muted" style="margin:8px 0 0">Choosing who to drop filters the add list to the same kind: players for players, offenses for offenses, defenses for defenses. The added player takes the dropped player's slot. Logged on Roster Changes with its effective round.</p></div>`;
 }
 function vChanges(){
-  return dataNote()+head('Roster Changes','Every approved add and drop, newest first.')+(S.changes.length?
-  `<div class="tw"><table><thead><tr><th>Approved</th><th>Coach</th><th>Dropped</th><th>Added</th><th>Effective</th></tr></thead><tbody>${S.changes.map(c=>`<tr><td class="small mono">${esc(new Date(c.ts).toLocaleDateString('en-US',{month:'short',day:'numeric'}))}</td><td>${esc(coachName(c.coach))}</td><td>${itemLabel(c.drop)}</td><td>${itemLabel(c.add)}</td><td class="small">${c.note?esc(c.note)+(c.eff?', Round '+c.eff:''):c.eff?'Round '+c.eff:'Immediately'}</td></tr>`).join('')}</tbody></table></div>`:
-  `<div class="empty"><strong>No roster changes yet</strong>Approved adds and drops show up here once the commissioner logs them.</div>`);
+  return dataNote()+head('Roster Changes','Every add and drop, newest first, with who made it.')+(S.changes.length?
+  `<div class="tw"><table><thead><tr><th>Date</th><th>Coach</th><th>Dropped</th><th>Added</th><th>Effective</th><th>Made by</th></tr></thead><tbody>${S.changes.map(c=>`<tr><td class="small mono">${esc(new Date(c.ts).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</td><td>${esc(coachName(c.coach))}</td><td>${itemLabel(c.drop)}</td><td>${itemLabel(c.add)}</td><td class="small">${c.note?esc(c.note)+(c.eff?', Round '+c.eff:''):c.eff?'Round '+c.eff:'Immediately'}</td><td class="small">${c.self?'Coach':c.note&&/fix/i.test(c.note)?'Commissioner (fix)':'Commissioner'}</td></tr>`).join('')}</tbody></table></div>`:
+  `<div class="empty"><strong>No roster changes yet</strong>Every add and drop shows up here as soon as it is made.</div>`);
 }
 
 function vResults(){
@@ -1809,15 +1812,17 @@ async function undoPick(){
   finally{S.picking=false;render()}
 }
 async function doMove(){
-  await ensureLocks();
   const m=S.mv||{};if(!m.c||!m.drop||!m.add){toast('Choose a coach, a player to drop and one to add.');return}
+  if(!canMove(m.c)){toast('You can only change your own roster.');return}
+  if(ownerMap()[m.add]){toast(`${itemText(m.add)} is already on a roster.`);S.mv={c:m.c,drop:'',add:''};render();return}
+  if(S.admin)await ensureLocks();
   if(m.drop[0]!==m.add[0]){toast('Swap a player for a player, offense for offense, defense for defense.');return}
   const r=structuredClone(rosterOf(m.c));const [t,dv]=m.drop.split(':');const av=m.add.split(':')[1];
   if(t==='P'){let i=r.starters.indexOf(dv);if(i>=0)r.starters[i]=av;else{i=r.reserves.indexOf(dv);if(i>=0)r.reserves[i]=av}}
   if(t==='O')r.off=av;if(t==='D')r.def=av;
-  const entry={ts:Date.now(),coach:m.c,drop:m.drop,add:m.add,eff:effRound()};
+  const entry={ts:Date.now(),coach:m.c,drop:m.drop,add:m.add,eff:effRound(),by:S.me||'',self:!S.admin};
   S.mv={c:m.c,drop:'',add:''};
-  await write(async()=>{await setRoster(m.c,r);await db.collection('changes').add(entry)},`Approved: ${itemText(m.add)} in, ${itemText(m.drop)} out`);
+  await write(async()=>{await setRoster(m.c,r);await db.collection('changes').add(entry)},`${S.admin?'Approved':'Done'}: ${itemText(m.add)} in, ${itemText(m.drop)} out${effRound()?`, starting Round ${effRound()}`:''}`);
 }
 async function lockRound(rn){
   const lineups={};for(const c of S.cfg.coaches){const r=rosterOf(c.id);lineups[c.id]={starters:[...r.starters],reserves:[...r.reserves],off:r.off,def:r.def}}

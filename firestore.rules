@@ -34,6 +34,17 @@ service cloud.firestore {
     match /profiles/{uid} {
       allow write: if isMember() && request.auth.uid == uid;
     }
+    // A coach adds and drops on his own roster (a joined coach's team id is "j_" + his account; the
+    // commissioner's own team is linked in league/links). Every move is logged in changes by the coach who made it.
+    function isLinked(cid) { return exists(/databases/$(database)/documents/league/links)
+                               && get(/databases/$(database)/documents/league/links).data.map.get(cid, '') == request.auth.uid; }
+    function ownsTeam(cid) { return cid == 'j_' + request.auth.uid || isLinked(cid); }
+    match /rosters/{cid} {
+      allow write: if isMember() && ownsTeam(cid);
+    }
+    match /changes/{id} {
+      allow create: if isMember() && request.resource.data.by == request.auth.uid && ownsTeam(request.resource.data.coach);
+    }
     // Each member saves only his own lineup moves and team join.
     match /coachlu/{uid} {
       allow write: if isMember() && request.auth.uid == uid;
