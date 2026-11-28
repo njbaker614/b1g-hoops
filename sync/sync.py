@@ -102,7 +102,8 @@ return {games:GAMES.map(g=>({id:g.id,date:ymd(g.date),away:g.away,home:g.home,ti
  teams:TEAMS.map(t=>t.k),
  players:allPlayers().map(p=>({id:p.id,name:p.name,team:p.team})),
  rounds:ROUNDS.map(R=>({n:R.n,games:R.entries.map(e=>({team:e.team,gid:e.game.id}))})),
- coaches:S.cfg.coaches.map(c=>c.id)}}"""
+ coaches:S.cfg.coaches.map(c=>c.id),
+ pl:(()=>{const p=plan(leagueSize());return {reg:p.reg,spans:p.spans,poEnd:p.poEnd}})(),pp:S.cfg.postponed||{}}}"""
 JS_LOCKS = """([tips,now])=>{S.tips=tips;const cs=S.cfg.coaches;
 const ready=cs.length>0&&cs.every(c=>rosterAt(c.id,now).starters.length);
 return {ready,rounds:ROUNDS.map(R=>{const L=lockTs(R);return {n:R.n,lock:L,lineups:ready&&L<=now?Object.fromEntries(cs.map(c=>{const ro=rosterAt(c.id,L);
@@ -237,7 +238,71 @@ def new_tips(base, sched, have, now_et):
     return add
 
 
-def fill_round(doc, rnd, base, sched, box, match):
+def match_game(sched, g):
+    r = sched[(sched['ymd'] == g['date']) & (sched['away_id'] == ESPN[g['away']]) & (sched['home_id'] == ESPN[g['home']])]
+    return r.iloc[0] if len(r) else None
+
+
+def done(r):
+    return r is not None and bool(pd.Series([r['status_type_completed']]).fillna(False).iloc[0])
+
+
+NAMES = {'ILL': 'Illinois', 'IND': 'Indiana', 'IOWA': 'Iowa', 'MD': 'Maryland', 'MICH': 'Michigan', 'MSU': 'Michigan State',
+         'MINN': 'Minnesota', 'NEB': 'Nebraska', 'NU': 'Northwestern', 'OSU': 'Ohio State', 'ORE': 'Oregon', 'PSU': 'Penn State',
+         'PUR': 'Purdue', 'RUT': 'Rutgers', 'UCLA': 'UCLA', 'USC': 'USC', 'UW': 'Washington', 'WIS': 'Wisconsin'}
+
+
+def gtxt(g):
+    return f"{mdY(dt.datetime.strptime(g['date'], '%Y-%m-%d'))[:-6]} {NAMES[g['away']]} at {NAMES[g['home']]}"
+
+
+def resolve(k, n, base, sched, ctx):
+    """Which game scores team k in round n. Returns (kind, sched_row, note): kind is 'game', 'avg' or 'wait'.
+    Postponed or canceled games rule: the makeup if played before the team's next scheduled game, otherwise the
+    team's next scheduled game; for the last regular season round and the playoffs that game must start before the
+    next playoff round's lineups lock, else (and in the final round) season averages."""
+    tg = ctx['team_games'][k]
+    g = base['games'][tg[n - 1]]
+    if str(g['id']) not in ctx['pp']:
+        r = match_game(sched, g)
+        return ('game', r, '') if done(r) else ('wait', None, '')
+    pl, today = ctx['pl'], ctx['today']
+    later = [sp[0] for sp in pl['spans'] if sp[0] > n]
+    strict = n >= pl['reg']
+    deadline = ctx['locks'].get(later[0]) if (strict and later) else None
+    nxt_date = base['games'][tg[n]]['date'] if n < len(tg) else None
+    pair = {ESPN[g['away']], ESPN[g['home']]}
+    cand = sched[sched['status_type_completed'].fillna(False).astype(bool) & (sched['ymd'] > g['date'])]
+    cand = cand[cand.apply(lambda x: {x['home_id'], x['away_id']} == pair, axis=1)] if len(cand) else cand
+    if nxt_date:
+        cand = cand[cand['ymd'] < nxt_date]
+    pick, note = None, ''
+    if len(cand):
+        pick = cand.sort_values('et').iloc[0]
+        note = f"{gtxt(g)} postponed; the makeup game on {mdY(pick['et'].to_pydatetime())[:-6]} counts"
+    elif strict and not later:
+        if today > g['date']:
+            return 'avg', None, f"{gtxt(g)} postponed in the final round; season averages count"
+        return 'wait', None, ''
+    else:
+        for j in range(n, len(tg)):
+            g2 = base['games'][tg[j]]
+            r2 = match_game(sched, g2)
+            if str(g2['id']) in ctx['pp'] and not done(r2):
+                continue
+            if done(r2):
+                pick, note = r2, f"{gtxt(g)} postponed; {gtxt(g2)} counts instead"
+            break
+    if pick is not None and deadline is not None and int(pick['et'].timestamp() * 1000) >= deadline:
+        pick = None
+    if pick is not None:
+        return 'game', pick, note
+    if deadline is not None and ctx['now_ms'] >= deadline:
+        return 'avg', None, f"{gtxt(g)} postponed and not made up before the next playoff round locked; season averages count"
+    return 'wait', None, ''
+
+
+def fill_round(doc, rnd, base, sched, box, match, ctx=None):
     """Box score lines for lineup players and teams whose round game is final. Never overwrites."""
     team_of = {p['id']: p['team'] for p in base['players']}
     game_of = {e['team']: base['games'][e['gid']] for e in rnd['games']}
@@ -250,17 +315,35 @@ def fill_round(doc, rnd, base, sched, box, match):
         for k in (lu.get('off'), lu.get('def')):
             if k:
                 need.setdefault(k, set())
-    add_s, add_t, flags, through, waiting = {}, {}, {}, '', []
+    add_s, add_t, flags, through, waiting, notes = {}, {}, {}, '', [], {}
     for k, pids in sorted(need.items()):
         g = game_of.get(k)
         if not g:
             continue
-        r = sched[(sched['ymd'] == g['date']) & (sched['away_id'] == ESPN[g['away']]) & (sched['home_id'] == ESPN[g['home']])]
-        if not len(r) or not bool(r['status_type_completed'].fillna(False).iloc[0]):
-            if g['date'] < dt.datetime.now(ET).strftime('%Y-%m-%d'):
+        kind, r, note = resolve(k, rnd['n'], base, sched, ctx)
+        if note and (doc.get('pp') or {}).get(k) != note:
+            notes[k] = note
+        if kind == 'avg':
+            cs = ctx['cs']
+            for pid in pids:
+                cur = stats.get(pid) or {}
+                if cur.get('min') not in (None, ''):
+                    continue
+                a = (cs['players'] or {}).get(pid) or {}
+                mp = float(a.get('mp') or 0)
+                add_s[pid] = {'min': int(round(mp)) if a.get('g') else 0, 'pts': 0, 'reb': 0, 'ast': 0, 'stl': 0, 'blk': 0, 'to': 0,
+                              'fp': float(a.get('fp') or 0) if a.get('g') else 0, 'avg': True}
+                flags[pid] = True
+            t = teams.get(k) or {}
+            if t.get('pf') in (None, '') or t.get('pa') in (None, ''):
+                a = (cs['teams'] or {}).get(k) or {}
+                add_t[k] = {'pf': a.get('pf', ''), 'pa': a.get('pa', ''), 'ofp': a.get('ofp', 0), 'dfp': a.get('dfp', 0), 'avg': True}
+                flags['T:' + k] = True
+            continue
+        if kind == 'wait':
+            if g['date'] < ctx['today'] and str(g['id']) not in ctx['pp']:
                 waiting.append(f"{g['away']} at {g['home']} ({g['date']})")
             continue
-        r = r.iloc[0]
         gb = box[(box['game_id'] == int(r['game_id'])) & (box['team_id'] == ESPN[k])]
         lines = {}
         for _, x in played(gb).iterrows():
@@ -280,8 +363,8 @@ def fill_round(doc, rnd, base, sched, box, match):
             home = ESPN[k] == r['home_id']
             add_t[k] = {'pf': int(r['home_score' if home else 'away_score']), 'pa': int(r['away_score' if home else 'home_score'])}
             flags['T:' + k] = True
-        through = max(through, g['date'])
-    return add_s, add_t, flags, through, waiting
+        through = max(through, str(r['ymd']))
+    return add_s, add_t, flags, through, waiting, notes
 
 
 LOC2K = {'Illinois': 'ILL', 'Michigan State': 'MSU', 'Michigan': 'MICH', 'Nebraska': 'NEB', 'Ohio State': 'OSU', 'Purdue': 'PUR',
@@ -387,17 +470,29 @@ def main():
     finally:
         hub.close()
 
-    # 3. box scores
+    # 3. box scores (season to date stats first: postponed games may need season averages)
+    prev = state.get('league/curstats') or {}
+    cs, unmatched = compute_curstats(box, sched, match, prev)
     rounds_by_n = {r['n']: r for r in base['rounds']}
+    team_games = {k: [] for k in ESPN}
+    for n in sorted(rounds_by_n):
+        for e in rounds_by_n[n]['games']:
+            team_games[e['team']].append(e['gid'])
+    ctx = {'team_games': team_games, 'pp': {str(k): v for k, v in (base.get('pp') or {}).items()}, 'pl': base['pl'],
+           'locks': {R['n']: R['lock'] for R in lk['rounds']}, 'now_ms': now_ms, 'today': now_et.strftime('%Y-%m-%d'), 'cs': cs}
     filled_p = filled_t = 0
     for n, rnd in rounds_by_n.items():
         path = f'rounds/r{n}'
         doc = state.get(path)
         if not doc or not doc.get('lineups') or doc.get('final') is True:
             continue
-        s, t, flags, through, waiting = fill_round(doc, rnd, base, sched, box, match)
+        s, t, flags, through, waiting, notes = fill_round(doc, rnd, base, sched, box, match, ctx)
         for w in waiting:
             log(f'Round {n}: box score not posted yet for {w}')
+        if notes:
+            writes.append((path, {'pp': notes}, True))
+            for k, v in notes.items():
+                log(f'Round {n}, {k}: {v}')
         if s or t:
             through_md = mdY(dt.datetime.strptime(through, '%Y-%m-%d'))[:-6] if through else ''
             writes.append((path, {'stats': s, 'teams': t, 'autoFilled': flags,
@@ -407,8 +502,6 @@ def main():
             log(f'Round {n}: filled {len(s)} player lines and {len(t)} team lines')
 
     # 4. season to date stats
-    prev = state.get('league/curstats') or {}
-    cs, unmatched = compute_curstats(box, sched, match, prev)
     if cs['players'] != (prev.get('players') or {}) or cs['teams'] != (prev.get('teams') or {}) or cs['asOf'] != prev.get('asOf'):
         writes.append(('league/curstats', {**cs, 'updatedAt': iso}, False))
         log(f"Current stats: {len(cs['players'])} players, {len(cs['teams'])} teams, games through {cs['asOf']}")

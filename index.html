@@ -837,7 +837,7 @@ function roundRobin(ids){
   for(let r=0;r<n-1;r++){const pairs=[];for(let i=0;i<n/2;i++){const x=a[i],y=a[n-1-i];pairs.push(r%2?[y,x]:[x,y])}out.push(pairs);a=[a[0],a[n-1],...a.slice(1,n-1)]}
   return out;
 }
-const fpPlayer=s=>!s?0:(+s.pts||0)+1.5*(+s.ast||0)+1.2*(+s.reb||0)+3*(+s.stl||0)+3*(+s.blk||0)-3*(+s.to||0);
+const fpPlayer=s=>!s?0:(s.avg&&s.fp!=null)?+s.fp:(+s.pts||0)+1.5*(+s.ast||0)+1.2*(+s.reb||0)+3*(+s.stl||0)+3*(+s.blk||0)-3*(+s.to||0);
 const fpOff=pf=>pf==null||pf===''?0:Math.min(20,0.5*Math.max(0,pf-48));
 const fpDef=pa=>pa==null||pa===''?0:Math.max(0,20-0.5*Math.max(0,pa-55));
 const r1=x=>Math.round(x*10)/10;
@@ -907,7 +907,7 @@ function scoreCoach(rd,cid){
   }
   let res=0;for(const r of lu.reserves){if(used.has(r))continue;const f=hasLine(st[r])?fpPlayer(st[r]):0;res+=f;rows.push({pid:r,role:'R',fp:f,bench:true,pending:!hasLine(st[r])})}
   const o=ts[lu.off]||{},d=ts[lu.def]||{};
-  const off=fpOff(o.pf),def=fpDef(d.pa);
+  const off=o.avg&&o.ofp!=null?+o.ofp:fpOff(o.pf),def=d.avg&&d.dfp!=null?+d.dfp:fpDef(d.pa);
   return {rows,starter,res,max,off,def,total:starter+off+def,lu};
 }
 function decide(a,b){ // returns 1 if a wins, -1 if b, 0 tie
@@ -1055,6 +1055,7 @@ function vHome(){
     <li>A starter who plays even 1 minute counts, even if he gets hurt in that game.</li>
     <li>The same applies to suspensions and any other absence.</li>
     <li>An injured starter left in the lineup goes back to scoring as soon as he appears in a box score. Ask the commissioner to move him to reserve if you don't want that.</li>
+    <li><strong>Postponed or canceled games:</strong> if a team's game for a round is not played on its scheduled date, that round uses the team's next game instead: the makeup game if it is played before the team's next scheduled game, otherwise the team's next scheduled game (counting in both rounds when that game is also a scored round). For Round ${plan(leagueSize()).reg||14} and the playoffs, the next game must be played before the next playoff round's lineups lock; if it is not, or in the championship round, the team's players and units score their season average. Lineups stay as they were locked. The commissioner decides anything unusual, such as a game suspended partway through.</li>
     <li><strong>Injury tags</strong> appear next to player names across the site: <span class="inj inj-Q">Q</span> questionable (a game time decision), <span class="inj inj-D">D</span> doubtful (including a player out game to game with no set return), and <span class="inj inj-O">O</span> out (ruled out for a set time or longer). Tags update every morning from the <a href="https://www.covers.com/sport/basketball/ncaab/injuries" target="_blank" rel="noopener">Covers</a> injury report and team news, and the commissioner can add, change or clear any tag. Tags are a guide only; scoring always follows the box score.</li>
    </ol></section>
    <section><h3>Scoring</h3>
@@ -1178,6 +1179,8 @@ function draftWaiting(){ // draft board before every coach has joined
     ${ids.length?`<p class="small muted" style="margin:6px 0 0">Joined so far: ${ids.map(c=>esc(coachName(c))+(coachTeam(c)?` (${esc(coachTeam(c))})`:'')).join(', ')}</p>`:''}</div>`;
   return dataNote()+(S.cfg.draftAt?`<div class="notice" style="margin-bottom:12px">Draft scheduled for <strong>${fmtDraft(S.cfg.draftAt)}</strong>.</div>`:'')+head('Draft Board',`Nine round ${draftTypeName()} draft, ${size*9} picks, ${secTxt()}. Each coach takes seven players, one team offense and one team defense.`)
     +`<div class="stack">${who}<div class="panel"><h3 style="margin:0">Available players and teams</h3><p class="small muted" style="margin:4px 0 0">Look ahead and plan your picks. When the draft starts, the coach on the clock picks from this list.</p>${browseList()}</div><div style="overflow-x:auto">${grid}</div></div>`}
+function ppNote(rd){const m=rd&&rd.pp;if(!m||!Object.keys(m).length)return '';
+  return `<div class="notice warn" style="margin-bottom:14px"><strong>Postponed game${Object.keys(m).length>1?'s':''}:</strong> ${Object.entries(m).map(([k,t])=>`${esc(T[k]?.n||k)}: ${esc(t)}`).join('; ')}. See Postponed or canceled games in the rules.</div>`}
 function needs(cid){const r=drafting()?draftRoster(cid,S.draft.picks||[]):rosterOf(cid);return {P:7-r.starters.length-r.reserves.length,O:r.off?0:1,D:r.def?0:1}}
 function head(t,s){return `<h2 class="vt">${t}</h2>${s?`<p class="vsub">${s}</p>`:''}`}
 
@@ -1293,7 +1296,7 @@ function vRounds(){
     const k=roundKind(R.n);const tag=leagueSize()?(k==='reg'?'<span class="pill">Regular season</span>':k==='break'?'<span class="pill warn">Break</span>':k==='po'?'<span class="pill acc">Playoffs</span>':''):'';
     const nm=(t,g)=>`<span class="${counts[g.id].includes(t)?'tm-on':'tm-off'}">${chip(t)}</span>`;
     return `<details class="rd"${open.has(R.n)?' open':''}><summary><span class="rn">Round ${R.n}</span><span class="mono small">${fmtDW(R.start)} – ${fmtDW(R.end)}</span>${tag}${live.some(l=>l.n===R.n)?'<span class="pill ok">Live</span>':''}<span class="tiny muted" style="margin-left:auto">${games.length} games · lineups lock ${fmtLock(R)}</span></summary>
-    <div class="games">${games.map(g=>`<div class="game${g===fg?' first':''}"><span class="d">${fmtD(g.date)}</span><span class="tip">${ed?`<input id="tip-${g.id}" data-tip="${g.id}" value="${esc(tipOf(g))}" placeholder="7:00 PM" aria-label="Tip time, Eastern" style="width:86px;padding:2px 6px;font-size:12px">`:(tipOf(g)?esc(tipOf(g)):'<span class="muted">TBA</span>')}</span><span>${nm(g.away,g)} <span class="muted">at</span> ${nm(g.home,g)}${g===fg?' <span class="pill acc" title="Lineups lock when this game tips off">First tip · lineups lock</span>':''}</span></div>`).join('')}</div>
+    <div class="games">${games.map(g=>`<div class="game${g===fg?' first':''}"><span class="d">${fmtD(g.date)}</span><span class="tip">${ed?`<input id="tip-${g.id}" data-tip="${g.id}" value="${esc(tipOf(g))}" placeholder="7:00 PM" aria-label="Tip time, Eastern" style="width:86px;padding:2px 6px;font-size:12px">`:(tipOf(g)?esc(tipOf(g)):'<span class="muted">TBA</span>')}</span><span>${nm(g.away,g)} <span class="muted">at</span> ${nm(g.home,g)}${g===fg?' <span class="pill acc" title="Lineups lock when this game tips off">First tip · lineups lock</span>':''}${(S.cfg.postponed||{})[g.id]?' <span class="pill bad">Postponed</span>':''}${S.admin&&!S.preview?` <button class="ghost tiny" data-act="ppToggle" data-g="${g.id}" style="padding:0 4px">${(S.cfg.postponed||{})[g.id]?'Undo postponed':'Mark postponed'}</button>`:''}</span></div>`).join('')}</div>
     ${S.admin?`<div class="row" style="padding:0 14px 12px">${ed?'<button class="pri" data-act="saveTips">Save tip times</button><button data-act="cancelTips">Cancel</button><span class="tiny muted">Eastern time, like 7:00 PM. Leave blank for TBA.</span>':`<button class="ghost" data-act="editTips" data-n="${R.n}">Edit tip times</button>`}</div>`:''}</details>`}).join('');
 }
 function vBracket(){
@@ -1464,7 +1467,7 @@ function vResults(){
     <div class="stack">${pairs.map(([a,b])=>matchCard(rd,a,b,ed,rn)).join('')}</div>`;
   }
   const autoNote=rd?.auto?.updatedAt?`<div class="notice" style="margin-bottom:14px">Box scores filled automatically from official game pages, last checked ${esc(new Date(rd.auto.updatedAt).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}${rd.auto.through?`, games through ${esc(rd.auto.through)}`:''}. Lines marked <span class="pill">auto</span> came from that check. ${S.admin?'Edit any value and save to override it; the daily check never overwrites a line that already has numbers.':'The commissioner reviews them before marking the round final.'}</div>`:'';
-  return dataNote()+head('Round Results','Box scores from official Big Ten game pages. A daily check fills them in automatically after games; the commissioner can override any value.')+sel+poNote+autoNote+body;
+  return dataNote()+head('Round Results','Box scores from official Big Ten game pages. A daily check fills them in automatically after games; the commissioner can override any value.')+sel+poNote+ppNote(rd)+autoNote+body;
 }
 function matchCard(rd,a,b,ed,rn){
   if(!a||!b){return `<div class="panel small muted">${esc(coachName(a||b))} has a bye.</div>`}
@@ -1479,9 +1482,9 @@ function boxTable(rd,cid,ed,rn){
   const lu=sc.lu;
   const playerRow=(pid,role)=>{const p=pm[pid];const s=st[pid]||{};const row=sc.rows.find(x=>x.pid===pid&&(x.role===role||x.in));
     const cls=row?.out?'sub':row?.in?'in':'';const g=p?teamGameInRound(p.team,rn):null;
-    return `<tr class="${cls}"><td>${role}</td><td><div style="display:flex;gap:6px;align-items:center">${p?esc(p.name)+injTag(pid):esc(pid)} ${p?chip(p.team):''}${rd.autoFilled?.[pid]?' <span class="pill" title="Filled automatically from the official box score">auto</span>':''}</div>${g?`<div class="tiny muted">${fmtD(g.date)} ${g.home===p.team?'vs '+g.away:'at '+g.home}</div>`:''}</td>
+    return `<tr class="${cls}"><td>${role}</td><td><div style="display:flex;gap:6px;align-items:center">${p?esc(p.name)+injTag(pid):esc(pid)} ${p?chip(p.team):''}${s.avg?' <span class="pill warn" title="Game postponed: season average per the rules">season avg</span>':rd.autoFilled?.[pid]?' <span class="pill" title="Filled automatically from the official box score">auto</span>':''}</div>${g?`<div class="tiny muted">${fmtD(g.date)} ${g.home===p.team?'vs '+g.away:'at '+g.home}</div>`:''}</td>
     ${F.map(f=>`<td class="n">${ed?`<input class="st" inputmode="numeric" id="st-${rn}-${pid}-${f}" data-pid="${pid}" data-f="${f}" value="${esc(s[f]??'')}" aria-label="${f}">`:esc(s[f]??'')}</td>`).join('')}<td class="n" data-fp="${pid}"><strong>${hasLine(s)?r1(fpPlayer(s)).toFixed(1):''}</strong></td></tr>`};
-  const teamRow=(k,which)=>{if(!k)return '';const ts=(rd.teams||{})[k]||{};const g=teamGameInRound(k,rn);const f=which==='O'?'pf':'pa';const pts=which==='O'?fpOff(ts.pf):fpDef(ts.pa);
+  const teamRow=(k,which)=>{if(!k)return '';const ts=(rd.teams||{})[k]||{};const g=teamGameInRound(k,rn);const f=which==='O'?'pf':'pa';const pts=which==='O'?(ts.avg&&ts.ofp!=null?+ts.ofp:fpOff(ts.pf)):(ts.avg&&ts.dfp!=null?+ts.dfp:fpDef(ts.pa));
     return `<tr><td>${which==='O'?'OFF':'DEF'}</td><td><div style="display:flex;gap:6px;align-items:center">${esc(T[k].n)} ${chip(k)}${rd.autoFilled?.['T:'+k]?' <span class="pill" title="Filled automatically from the official box score">auto</span>':''}</div><div class="tiny muted">${fmtD(g.date)} ${g.home===k?'vs '+g.away:'at '+g.home} · ${which==='O'?'points scored':'points allowed'}</div></td><td colspan="7" class="n">${ed?`<input class="st" style="width:58px" inputmode="numeric" id="tm-${rn}-${cid}-${k}-${f}" data-team="${k}" data-f="${f}" value="${esc(ts[f]??'')}" aria-label="${which==='O'?'points scored':'points allowed'}">`:esc(ts[f]??'')}</td><td class="n" data-tfp="${k}-${f}"><strong>${ts[f]!=null&&ts[f]!==''?r1(pts).toFixed(1):''}</strong></td></tr>`};
   return `<div class="tw"><table><thead><tr><th></th><th>${esc(coachName(cid))}</th>${['MIN','PTS','REB','AST','STL','BLK','TO'].map(h=>`<th class="n">${h}</th>`).join('')}<th class="n">FP</th></tr></thead><tbody>
   ${lu.starters.map(p=>playerRow(p,'S')).join('')}${lu.reserves.map((p,i)=>playerRow(p,'R'+(i+1))).join('')}${teamRow(lu.off,'O')}${teamRow(lu.def,'D')}
@@ -1686,6 +1689,8 @@ V.addEventListener('click',async e=>{
   if(a==='mvAdd'){const k=b.dataset.k;S.mv={...S.mv,add:S.mv.add===k?'':k};render();return}
   if(a==='editTips'){S.editTips=+b.dataset.n;render();return}
   if(a==='cancelTips'){S.editTips=null;render();return}
+  if(a==='ppToggle'){const id=b.dataset.g;const m={...(S.cfg.postponed||{})};const was=!!m[id];if(was)delete m[id];else m[id]=Date.now();const g=GAMES[+id];
+    await saveCfg({postponed:m},was?'Postponed mark removed':`${g?T[g.away].n+' at '+T[g.home].n:'Game'} marked postponed. The site will score it by the postponed games rule.`);return}
   if(a==='saveTips'){const times={...(S.tips||{})};let bad=0;V.querySelectorAll('input[data-tip]').forEach(i=>{const v=i.value.trim().toUpperCase().replace(/\s+/g,' ');if(!v){delete times[i.dataset.tip];return}const m=v.match(/^(\d{1,2})(?::(\d{2}))?\s*([AP])\.?M\.?$/);if(!m){bad++;return}times[i.dataset.tip]=`${+m[1]}:${m[2]||'00'} ${m[3]}M`});if(bad){toast(`${bad} time${bad>1?'s':''} not saved. Use a format like 7:00 PM.`);return}S.editTips=null;await write(()=>db.doc('league/tips').set({times}),'Tip times saved');return}
   if(a==='slpTab'){S.slp.tab=b.dataset.t;S.lineupSel=null;render();return}
   if(a==='slpRd'){S.slp.rd=Math.min(NROUNDS,Math.max(1,S.slp.rd+ +b.dataset.d));S.lineupSel=null;render();return}
@@ -1851,7 +1856,7 @@ setInterval(()=>{const el=document.getElementById('pickClock');if(!el)return;con
   let pending=new Set(['cfg','draft','rosters','rounds','changes','players']);
   const done=(k,snap)=>{if(snap&&!snap.metadata.fromCache)pending.delete(k);if(!pending.size){S.loaded=true;clearTimeout(timer)}};
   const err=k=>e=>{pending.delete(k);if(!pending.size){S.loaded=true;clearTimeout(timer)}render()};
-  db.doc('league/config').onSnapshot(s=>{if(s.exists){const v=s.data();S.cfg={name:v.name||S.cfg.name,coaches:applyNames(v.coaches||[],v.expected),order:v.order||[],season:v.season||null,draftType:v.draftType||'snake',expected:v.expected||0,playoffTeams:v.playoffTeams||0,pickSec:v.pickSec??90,draftAt:v.draftAt||null};S.sd=null}done('cfg',s);render()},err('cfg'));
+  db.doc('league/config').onSnapshot(s=>{if(s.exists){const v=s.data();S.cfg={name:v.name||S.cfg.name,coaches:applyNames(v.coaches||[],v.expected),order:v.order||[],season:v.season||null,draftType:v.draftType||'snake',expected:v.expected||0,playoffTeams:v.playoffTeams||0,pickSec:v.pickSec??90,draftAt:v.draftAt||null,postponed:v.postponed||{}};S.sd=null}done('cfg',s);render()},err('cfg'));
   db.doc('league/draft').onSnapshot(s=>{S.draft=s.exists?{picks:[...(s.data().picks||[])],clock:s.data().clock?{...s.data().clock}:null}:{picks:[],clock:null};done('draft',s);render()},err('draft'));
   db.collection('rosters').onSnapshot(q=>{const m={};q.docs.forEach(x=>{const v=x.data();m[x.id]={starters:[...(v.starters||[])],reserves:[...(v.reserves||[])],off:v.off||'',def:v.def||'',ts:v.ts||0}});S.rosters=m;done('rosters',q);render()},err('rosters'));
   db.collection('rounds').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=structuredClone(x.data()));S.rounds=m;
