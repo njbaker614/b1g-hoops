@@ -246,6 +246,7 @@ details.rd[open] summary{border-bottom:1px solid var(--line2)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:8px 16px;border-radius:5px;font-size:14px;z-index:20}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--loss-soft);padding:8px 10px;border-radius:5px;margin-top:8px}
 .picklist{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:5px}
+.dtab table{font-size:13.5px}.dtab th{top:0;position:sticky;z-index:1}.dtab td{white-space:normal;padding:6px 10px;vertical-align:middle}.dtab td.n{white-space:nowrap}@media (max-width:640px){.dtab th,.dtab td{padding:6px 6px}.dtab th .sarr{margin-left:2px}}.dtab tr.pickrow{cursor:pointer}.dtab tr.pickrow:hover td{background:var(--accent-soft)}
 .picklist .bi{display:flex;justify-content:space-between;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line2);font-size:13.5px;background:var(--card)}
 .picklist button{display:flex;width:100%;justify-content:space-between;gap:8px;border:0;border-bottom:1px solid var(--line2);border-radius:0;text-align:left;background:var(--card)}
 .picklist button:hover{background:var(--accent-soft)}
@@ -1139,18 +1140,11 @@ function vDraftBoard(){
     tools=`<div class="panel"><div class="eyebrow">Your team: ${esc(coachName(mineC))}</div>${stC==='off'&&!picks.length?'<p style="margin:6px 0 0">The draft has not started yet. Keep this page open; when it is your turn the pick list appears here.</p>':nx<0?'<p style="margin:6px 0 0">You have made all your picks.</p>':`<p style="margin:6px 0 0">Your next pick is <strong>#${nx+1}</strong>${nx===picks.length+1?' — <strong>you are on deck</strong>':` (${nx-picks.length} picks away)`}. Keep this page open; the pick list appears here when it is your turn.</p>`}${myDraftList(mineC)}<details style="margin-top:10px"${S.browseOpen||S.pickFilter?' open':''} ontoggle="S.browseOpen=this.open"><summary class="small" style="cursor:pointer"><strong>Browse available players and teams</strong></summary>${browseList()}</details></div>`}
   if((S.admin||coachTurn)&&picks.length<total){
     const {cid}=cell(picks.length);const need=needs(cid);
-    const own=ownerMap();const q=S.pickFilter.toLowerCase();
-    const opts=[];
-    if(need.P>0)allPlayers().filter(p=>!own['P:'+p.id]).forEach(p=>{const x=pj(p.id);opts.push({k:'P:'+p.id,t:`${p.name} ${p.team} ${T[p.team].n} ${p.pos}`,pos:p.pos,av:initials(p.name),lab:`${esc(p.name)}${injTag(p.id)} <span class="muted small">${p.pos}${x?` · rank ${x.rk}`:''}</span>`,team:p.team,v:x?.fpg??0})});
-    if(need.O>0)TEAMS.filter(t=>!own['O:'+t.k]).forEach(t=>opts.push({k:'O:'+t.k,t:`${t.n} ${t.k} offense`,pos:'OFF',av:t.k.slice(0,3),sq:1,lab:`${esc(t.n)} offense <span class="muted small">off rank ${TPROJ[t.k].ork}</span>`,team:t.k,v:TPROJ[t.k].ofp}));
-    if(need.D>0)TEAMS.filter(t=>!own['D:'+t.k]).forEach(t=>opts.push({k:'D:'+t.k,t:`${t.n} ${t.k} defense`,pos:'DEF',av:t.k.slice(0,3),sq:1,lab:`${esc(t.n)} defense <span class="muted small">def rank ${TPROJ[t.k].drk}</span>`,team:t.k,v:TPROJ[t.k].dfp}));
-    const shown=opts.filter(o=>!q||o.t.toLowerCase().includes(q)).sort((a,b)=>b.v-a.v).slice(0,80);
     const req=coachTurn?(S.coachlu[S.me]||{}).dreq:null;const pend=req&&req.i===picks.length?req:null;const paused=stC==='paused';
     const coachTop=coachTurn?`<div class="notice" style="margin-bottom:10px">${paused?'<strong>The commissioner paused the draft.</strong> You can pick once it resumes.':pend?`<strong>Sending your pick: ${esc(itemText(pend.k))}…</strong> It shows on the board in a second or two. If it does not, tap a player again or let the commissioner know.`:'<strong>You are on the clock.</strong> Tap a player or team to draft it.'}</div>`:'';
     tools=`<div class="panel" id="pickPanel">${coachTop}<div class="row" style="justify-content:space-between"><h3 style="margin:0">${coachTurn?'Your pick':'Pick'} #${picks.length+1}${coachTurn?'':': '+esc(coachName(cid))}</h3><span class="small muted">Needs ${need.P} player${need.P===1?'':'s'}${need.O?', offense':''}${need.D?', defense':''}</span></div>
-      <div class="row" style="margin:10px 0"><input id="pickQ" type="search" placeholder="Search players or teams" value="${esc(S.pickFilter)}" style="flex:1"> ${picks.length&&S.admin?'<button data-act="undoPick">Undo last pick</button>':''}</div>
-      ${need.P===0?`<div class="notice" style="margin-bottom:8px"><strong>Must pick:</strong> ${coachName(cid)} has all 7 players, so only ${need.O&&need.D?'team offenses and defenses':need.O?'team offenses':'team defenses'} are left to pick.</div>`:''}<div class="picklist">${shown.map(o=>`<button data-act="pick" data-k="${esc(o.k)}"${S.picking||(coachTurn&&paused)?' disabled':''}><span>${o.lab}</span><span class="row" style="gap:8px"><span class="mono small">${o.v.toFixed(1)} FP/g</span>${chip(o.team)}</span></button>`).join('')||'<div class="small muted" style="padding:10px">Nothing matches.</div>'}</div>
-      <p class="tiny muted" style="margin:8px 0 0">Sorted by projected fantasy points per game (see Player Pool and Team Pool for how they're built). Each pick fills the coach's starters, then reserves.</p>${coachTurn?myDraftList(mineC):''}</div>`;
+      ${picks.length&&S.admin?'<div class="row" style="margin:8px 0 0;justify-content:flex-end"><button data-act="undoPick">Undo last pick</button></div>':''}
+      ${need.P===0?`<div class="notice" style="margin-bottom:8px"><strong>Must pick:</strong> ${coachName(cid)} has all 7 players, so only ${need.O&&need.D?'team offenses and defenses':need.O?'team offenses':'team defenses'} are left to pick.</div>`:''}${draftTable(draftItems(need),true,S.picking||(coachTurn&&paused))}${coachTurn?myDraftList(mineC):''}</div>`;
   }else if(S.admin&&picks.length>=total){tools=`<div class="notice">Draft complete. Make roster moves on the <a href="#rosters">Roster Summary</a>. <button class="ghost" data-act="undoPick">Undo last pick</button></div>`}
   return dataNote()+(draftWhen()?`<div class="notice" style="margin-bottom:12px">Draft scheduled for <strong>${fmtDraft(draftWhen())}</strong>.</div>`:'')+head('Draft Board',`Nine-round ${draftTypeName()} draft, ${total} picks, ${secTxt()}. ${picks.length>=total?'The draft is complete.':picks.length?`${picks.length} of ${total} picks made.`:'Draft order is set on the Commissioner page.'}`)+`<div class="stack">${setupBar}${fixBox}${clockBox}${tools}<div style="overflow-x:auto">${grid}</div></div>`;
 }
@@ -1175,14 +1169,29 @@ function processDraftReqs(){ // commissioner's page records a coach's pick when 
   const picks=S.draft.picks||[];const n=picks.length;if(n>=draftTotal())return;
   const cid=pickCoach(n,coachOrder());const uid=S.links[cid];if(!uid)return;const r=(S.coachlu[uid]||{}).dreq;
   if(!r||r.i!==n||!r.k)return;const key=uid+':'+n+':'+r.ts;if(S.dreqSeen===key)return;S.dreqSeen=key;makePick(r.k)}
+function draftItems(need){const own=ownerMap();const it=[];const n=v=>v==null?null:+v;
+  if(!need||need.P>0)allPlayers().filter(p=>!own['P:'+p.id]).forEach(p=>{const x=pj(p.id),c=CUR[p.id];it.push({k:'P:'+p.id,kind:p.pos,lab:`${esc(p.name)}${injTag(p.id)}`,team:p.team,rk:x?.rk??999,proj:n(x?.fpg),cur:c&&c.g?n(c.fp):null,gp:c?.g||0,t:`${p.name} ${p.team} ${T[p.team].n} ${p.pos}`.toLowerCase()})});
+  for(const [ty,lbl] of [['O','offense'],['D','defense']]){if(need&&!(ty==='O'?need.O:need.D))continue;
+    TEAMS.filter(t=>!own[ty+':'+t.k]).forEach(t=>{const tp=TPROJ[t.k],c=CURT[t.k];it.push({k:ty+':'+t.k,kind:ty==='O'?'OFF':'DEF',lab:`${esc(t.n)} ${lbl}`,team:t.k,rk:ty==='O'?tp.ork:tp.drk,proj:ty==='O'?tp.ofp:tp.dfp,cur:c&&c.g?(ty==='O'?c.ofp:c.dfp):null,gp:c?.g||0,t:`${t.n} ${t.k} ${lbl} ${ty==='O'?'off':'def'}`.toLowerCase()})})}
+  return it}
+function draftTable(items,act,disabled){
+  const ty=S.dType||'all',tm=S.dTeam||'',q=(S.pickFilter||'').toLowerCase(),so=S.dSort||{c:'proj',d:-1};
+  let rows=items.filter(o=>(ty==='all'||(ty==='P'?!['OFF','DEF'].includes(o.kind):o.kind===ty))&&(!tm||o.team===tm)&&(!q||o.t.includes(q)));
+  const val=o=>so.c==='name'?o.t:so.c==='rk'?-o.rk:(o[so.c]??-999);rows.sort((a,b)=>{const x=val(a),y=val(b);return (x<y?-1:x>y?1:0)*so.d||((b.proj??-999)-(a.proj??-999))});
+  const has=k=>items.some(o=>k==='P'?!['OFF','DEF'].includes(o.kind):o.kind===k);
+  const chips=[['all','All'],['P','Players'],['G','G'],['F','F'],['C','C'],['OFF','Offense'],['DEF','Defense']].filter(([k])=>k==='all'||has(k)).map(([k,l])=>`<button class="schip${ty===k?' on':''}" data-act="dType" data-v="${k}">${l}</button>`).join('');
+  const th=(c,l,cls='')=>`<th class="sortable${so.c===c?' sorted':''}${cls}" data-act="dSort" data-c="${c}">${l}<span class="sarr">${so.c===c?(so.d<0?'▼':'▲'):'↕'}</span></th>`;
+  const f=v=>v==null?'—':v.toFixed(1);
+  return `<div class="row" style="gap:6px;margin:10px 0 6px;flex-wrap:wrap">${chips}</div>
+   <div class="row" style="gap:6px;margin:0 0 8px"><input id="pickQ" type="search" placeholder="Search name or school" value="${esc(S.pickFilter||'')}" style="flex:1 1 160px"><select id="dTeam" aria-label="School"><option value="">All schools</option>${TEAMS.map(t=>`<option value="${t.k}"${tm===t.k?' selected':''}>${esc(t.n)}</option>`).join('')}</select></div>
+   <div class="picklist dtab"><table><thead><tr>${th('name','Player')}${th('proj','Proj',' n')}${th('cur','Current',' n')}${th('gp','GP',' n')}</tr></thead><tbody>${rows.slice(0,150).map(o=>`<tr${act&&!disabled?` data-act="pick" data-k="${esc(o.k)}" class="pickrow"`:''}><td><div>${o.lab}</div><div class="tiny muted">${o.kind} · ${chip(o.team)}${o.rk<999?` · rank ${o.rk}`:''}</div></td><td class="n"><strong>${f(o.proj)}</strong></td><td class="n">${f(o.cur)}</td><td class="n">${o.gp||'—'}</td></tr>`).join('')||'<tr><td colspan="4" class="small muted">Nothing matches.</td></tr>'}</tbody></table></div>
+   <p class="tiny muted" style="margin:8px 0 0">${rows.length} available${rows.length>150?' (first 150 shown)':''}. Tap a column to sort. Proj: projected fantasy points per Big Ten game. Current: fantasy points per game this season so far, all games. GP: games played.${act?' Tap a row to draft it.':''}</p>`}
 function availOpts(){const own=ownerMap();const q=(S.pickFilter||'').toLowerCase();const opts=[];
   allPlayers().filter(p=>!own['P:'+p.id]).forEach(p=>{const x=pj(p.id);opts.push({t:`${p.name} ${p.team} ${T[p.team].n} ${p.pos}`,lab:`${esc(p.name)}${injTag(p.id)} <span class="muted small">${p.pos}${x?` · rank ${x.rk}`:''}</span>`,team:p.team,v:x?.fpg??0})});
   TEAMS.filter(t=>!own['O:'+t.k]).forEach(t=>opts.push({t:`${t.n} ${t.k} offense`,lab:`${esc(t.n)} offense <span class="muted small">off rank ${TPROJ[t.k].ork}</span>`,team:t.k,v:TPROJ[t.k].ofp}));
   TEAMS.filter(t=>!own['D:'+t.k]).forEach(t=>opts.push({t:`${t.n} ${t.k} defense`,lab:`${esc(t.n)} defense <span class="muted small">def rank ${TPROJ[t.k].drk}</span>`,team:t.k,v:TPROJ[t.k].dfp}));
   return opts.filter(o=>!q||o.t.toLowerCase().includes(q)).sort((a,b)=>b.v-a.v)}
-function browseList(){const o=availOpts();return `<div class="row" style="margin:10px 0"><input id="pickQ" type="search" placeholder="Search players or teams (try a name, school, G, F, C, offense, defense)" value="${esc(S.pickFilter||'')}" style="flex:1"></div>
-  <div class="picklist">${o.slice(0,120).map(x=>`<div class="bi"><span>${x.lab}</span><span class="row" style="gap:8px"><span class="mono small">${x.v.toFixed(1)} FP/g</span>${chip(x.team)}</span></div>`).join('')||'<div class="small muted" style="padding:10px">Nothing matches.</div>'}</div>
-  <p class="tiny muted" style="margin:8px 0 0">${o.length} available, sorted by projected fantasy points per game. Tap a name in the <a href="#player-pool">Player Pool</a> for his game log.</p>`}
+function browseList(){return draftTable(draftItems(null),false,false)}
 function draftWaiting(){ // draft board before every coach has joined
   const size=leagueSize()||EXPECTED||8;const ids=coachOrder();const open=Math.max(0,size-ids.length);const mine=myCid();
   const cols=[...ids.map(c=>({n:coachName(c),t:coachTeam(c),me:c===mine})),...Array.from({length:open},()=>({open:true}))];
@@ -1704,6 +1713,8 @@ V.addEventListener('click',async e=>{
   if(a==='mvAdd'){const k=b.dataset.k;S.mv={...S.mv,add:S.mv.add===k?'':k};render();return}
   if(a==='editTips'){S.editTips=+b.dataset.n;render();return}
   if(a==='cancelTips'){S.editTips=null;render();return}
+  if(a==='dType'){S.dType=b.dataset.v;render();return}
+  if(a==='dSort'){const c=b.dataset.c;const cur=S.dSort||{c:'proj',d:-1};S.dSort={c,d:cur.c===c?-cur.d:(c==='name'||c==='rk'?1:-1)};render();return}
   if(a==='ppToggle'){const id=b.dataset.g;const m={...(S.cfg.postponed||{})};const was=!!m[id];if(was)delete m[id];else m[id]=Date.now();const g=GAMES[+id];
     await saveCfg({postponed:m},was?'Postponed mark removed':`${g?T[g.away].n+' at '+T[g.home].n:'Game'} marked postponed. The site will score it by the postponed games rule.`);return}
   if(a==='saveTips'){const times={...(S.tips||{})};let bad=0;V.querySelectorAll('input[data-tip]').forEach(i=>{const v=i.value.trim().toUpperCase().replace(/\s+/g,' ');if(!v){delete times[i.dataset.tip];return}const m=v.match(/^(\d{1,2})(?::(\d{2}))?\s*([AP])\.?M\.?$/);if(!m){bad++;return}times[i.dataset.tip]=`${+m[1]}:${m[2]||'00'} ${m[3]}M`});if(bad){toast(`${bad} time${bad>1?'s':''} not saved. Use a format like 7:00 PM.`);return}S.editTips=null;await write(()=>db.doc('league/tips').set({times}),'Tip times saved');return}
@@ -1732,7 +1743,7 @@ V.addEventListener('change',async e=>{
   if(t.id==='pSec'){if(db)await saveCfg({pickSec:+t.value},+t.value?`Time per pick: ${t.value} seconds`:'Time per pick: no time limit');return}
   if(t.id==='dType'){if(db)await saveCfg({draftType:t.value},`Draft type: ${t.value==='snake'?'snake':'straight (NFL-style)'}`);return}
   if(t.id==='sGap'){S.sd={...(S.sd||{}),poGap:t.value==='1'};render();return}if(t.id==='sReg'){S.sd={...(S.sd||{}),reg:+t.value};render();return}
-  if(t.id==='pteam'){S.poolF.team=t.value;render()} if(t.id==='ppos'){S.poolF.pos=t.value;render()} if(t.id==='pst'){S.poolF.st=t.value;render()} if(t.id==='tptype'){S.tpType=t.value;render()} if(t.id==='glsel'){S.glP=t.value;render()} if(t.id==='glseason'){S.glSeason=t.value;render()} 
+  if(t.id==='pteam'){S.poolF.team=t.value;render()} if(t.id==='ppos'){S.poolF.pos=t.value;render()} if(t.id==='pst'){S.poolF.st=t.value;render()} if(t.id==='tptype'){S.tpType=t.value;render()} if(t.id==='glsel'){S.glP=t.value;render()} if(t.id==='glseason'){S.glSeason=t.value;render()} if(t.id==='dTeam'){S.dTeam=t.value;render()} 
   if(t.id==='mvC'){S.mv={c:t.value,drop:'',add:''};render()}
   if(t.id==='mvD'){S.mv.drop=t.value;S.mv.add='';render()}
   if(t.id==='mvA'){S.mv.add=t.value}
