@@ -31,6 +31,7 @@ HOOPR = 'https://raw.githubusercontent.com/sportsdataverse/hoopR-mbb-data/main/m
 ESPN = {'ILL': 356, 'IND': 84, 'IOWA': 2294, 'MD': 120, 'MICH': 130, 'MSU': 127, 'MINN': 135, 'NEB': 158, 'NU': 77,
         'OSU': 194, 'ORE': 2483, 'PSU': 213, 'PUR': 2509, 'RUT': 164, 'UCLA': 26, 'USC': 30, 'UW': 264, 'WIS': 275}
 ID2K = {v: k for k, v in ESPN.items()}
+UNIT_SLOPE = 1.0  # team unit fantasy points per real point (1 = league member's proposal, 0.5 = middle option); keep in step with index.html
 SUFFIX = re.compile(r'-(jr|sr|ii|iii|iv)$')
 # Same player, different spelling (team, ESPN name slug without suffix) -> pool name slug without suffix
 ALIASES = {('OSU', 'john-mobley'): 'juni-mobley', ('MD', 'mike-mcnair'): 'michael-mcnair', ('MICH', 'marcus-moller'): 'marcus-mller'}
@@ -251,8 +252,8 @@ def compute_curstats(box, sched, match, prev):
         if rows:
             n = len(rows)
             teams[k] = {'g': n, 'pf': r1(sum(p for p, _ in rows) / n), 'pa': r1(sum(a for _, a in rows) / n),
-                        'ofp': r1(sum(10 + 0.5 * (p - 74) for p, _ in rows) / n),   # 10 at 74 points, 0.5 per point, no floor or ceiling
-                        'dfp': r1(sum(10 - 0.5 * (a - 74) for _, a in rows) / n)}
+                        'ofp': r1(sum(10 + UNIT_SLOPE * (p - 74) for p, _ in rows) / n),   # 10 at 74 points, UNIT_SLOPE per point, no floor or ceiling
+                        'dfp': r1(sum(10 - UNIT_SLOPE * (a - 74) for _, a in rows) / n)}
     for k, a in team_adjust(sched).items():
         if k in teams:
             teams[k] = {**teams[k], **a}
