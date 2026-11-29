@@ -246,7 +246,7 @@ details.rd[open] summary{border-bottom:1px solid var(--line2)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:8px 16px;border-radius:5px;font-size:14px;z-index:20}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--loss-soft);padding:8px 10px;border-radius:5px;margin-top:8px}
 .picklist{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:5px}
-.dtab table{font-size:13.5px}.dtab th{top:0;position:sticky;z-index:1}.dtab td{white-space:normal;padding:6px 10px;vertical-align:middle}.dtab td.n{white-space:nowrap}@media (max-width:640px){.dtab th,.dtab td{padding:6px 6px}.dtab th .sarr{margin-left:2px}}.dtab tr.pickrow{cursor:pointer}.dtab tr.pickrow:hover td{background:var(--accent-soft)}
+.dtab table{font-size:13.5px;width:auto}.dtab td:first-child{white-space:nowrap}.dtab th{top:0;position:sticky;z-index:1}.dtab td{white-space:normal;padding:6px 10px;vertical-align:middle}.dtab td.n{white-space:nowrap}@media (max-width:640px){.dtab table{width:100%}.dtab td:first-child{white-space:normal}.dtab th,.dtab td{padding:6px 6px}.dtab th .sarr{margin-left:2px}}.dtab tr.pickrow{cursor:pointer}.dtab tr.pickrow:hover td{background:var(--accent-soft)}
 .picklist .bi{display:flex;justify-content:space-between;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line2);font-size:13.5px;background:var(--card)}
 .picklist button{display:flex;width:100%;justify-content:space-between;gap:8px;border:0;border-bottom:1px solid var(--line2);border-radius:0;text-align:left;background:var(--card)}
 .picklist button:hover{background:var(--accent-soft)}
@@ -1177,7 +1177,7 @@ function draftItems(need){const own=ownerMap();const it=[];const n=v=>v==null?nu
 function draftTable(items,act,disabled){
   const ty=S.dType||'all',tm=S.dTeam||'',q=(S.pickFilter||'').toLowerCase(),so=S.dSort||{c:'proj',d:-1};
   let rows=items.filter(o=>(ty==='all'||(ty==='P'?!['OFF','DEF'].includes(o.kind):o.kind===ty))&&(!tm||o.team===tm)&&(!q||o.t.includes(q)));
-  const val=o=>so.c==='name'?o.t:so.c==='rk'?-o.rk:(o[so.c]??-999);rows.sort((a,b)=>{const x=val(a),y=val(b);return (x<y?-1:x>y?1:0)*so.d||((b.proj??-999)-(a.proj??-999))});
+  const val=o=>so.c==='name'?o.t:so.c==='rk'?-o.rk:(o[so.c]??-999);rows.sort((a,b)=>{const x=val(a),y=val(b);return (x<y?-1:x>y?1:0)*so.d||(a.rk-b.rk)}); // ties: better rank first
   const has=k=>items.some(o=>k==='P'?!['OFF','DEF'].includes(o.kind):o.kind===k);
   const chips=[['all','All'],['P','Players'],['G','G'],['F','F'],['C','C'],['OFF','Offense'],['DEF','Defense']].filter(([k])=>k==='all'||has(k)).map(([k,l])=>`<button class="schip${ty===k?' on':''}" data-act="dType" data-v="${k}">${l}</button>`).join('');
   const th=(c,l,cls='')=>`<th class="sortable${so.c===c?' sorted':''}${cls}" data-act="dSort" data-c="${c}">${l}<span class="sarr">${so.c===c?(so.d<0?'▼':'▲'):'↕'}</span></th>`;
@@ -1235,7 +1235,8 @@ function curNote(){const ids=Object.keys(CUR).filter(id=>pre(id));const top=ids.
 const SORT={pp:{k:'proj',d:'desc'},tp:{k:'fp',d:'desc'}};
 function sth(t,k,label,def,cls='',title=''){const st=SORT[t];const on=st.k===k;return `<th class="sortable${cls?' '+cls:''}${on?' sorted':''}" data-act="sort" data-t="${t}" data-k="${k}" data-def="${def}" title="${esc(title||('Sort by '+label))}" aria-sort="${on?(st.d==='asc'?'ascending':'descending'):'none'}">${label}<span class="sarr">${on?(st.d==='asc'?'▲':'▼'):'↕'}</span></th>`}
 function sortBy(rows,t,get){const {k,d}=SORT[t];const g=get[k];if(!g)return rows;const m=d==='asc'?1:-1;
-  return [...rows].sort((a,b)=>{const x=g(a),y=g(b);const xn=x==null||x==='',yn=y==null||y==='';if(xn||yn)return xn&&yn?0:xn?1:-1;return (typeof x==='string'?x.localeCompare(y):x-y)*m})}
+  const tie=k!=='rank'&&k!=='rk'?(get.rank||get.rk):null; // equal values: better rank first
+  return [...rows].sort((a,b)=>{const x=g(a),y=g(b);const xn=x==null||x==='',yn=y==null||y==='';if(xn||yn)return xn&&yn?0:xn?1:-1;const c=(typeof x==='string'?x.localeCompare(y):x-y)*m;if(c||!tie)return c;const ta=tie(a),tb=tie(b);return (ta??1e9)-(tb??1e9)})}
 const ownLabel=(k,own)=>own[k]?((coachTeam(own[k])?coachTeam(own[k])+' - ':'')+coachName(own[k])):'Available';
 function liveRole(p){const c=CUR[p.id];if(c&&c.g>0&&c.gs!=null)return c.gs/c.g>=0.5&&(c.mp||0)>=12?'S':'B';return p.role==='S'?'S':p.role==='A'?'A':'B'}
 function roleCell(p){const r=liveRole(p),c=CUR[p.id];const pill=r==='S'?'<span class="pill acc">Starter</span>':r==='A'?'<span class="pill">Added</span>':'<span class="pill">Bench</span>';
