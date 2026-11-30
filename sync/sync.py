@@ -15,8 +15,8 @@ Each run:
      - rounds/rN         locks a round's lineups once its first tip has passed, then fills box score
                          lines for lineup players and team units after each game (never overwrites)
      - league/curstats   season to date fantasy points per game, games started, minutes, team scores
-     - league/injuries   from feed/injuries.json (written by the daily Claude task), keeping the
-                         commissioner's manual entries
+     - league/injuries   from the Covers college basketball injury report (read every run), keeping
+                         the commissioner's manual entries (feed/injuries.json is the fallback if Covers fails)
 Nothing is written when nothing changed. Use --dry-run to print the writes instead.
 
 Lock watch (--lock-watch MINUTES, run by .github/workflows/lock-watch.yml): if a round's first tip is
@@ -524,6 +524,106 @@ def build_gamelog(box, sched, match, base, old):
     return gl
 
 
+# ---------------------------------------------------------------- injuries (Covers)
+COVERS_URL = 'https://www.covers.com/sport/basketball/ncaab/injuries'
+COVERS_TEAMS = {'illinois-fighting-illini': 'ILL', 'indiana-hoosiers': 'IND', 'iowa-hawkeyes': 'IOWA', 'maryland-terrapins': 'MD',
+                'michigan-wolverines': 'MICH', 'michigan-state-spartans': 'MSU', 'minnesota-golden-gophers': 'MINN',
+                'nebraska-cornhuskers': 'NEB', 'northwestern-wildcats': 'NU', 'ohio-state-buckeyes': 'OSU', 'oregon-ducks': 'ORE',
+                'penn-state-nittany-lions': 'PSU', 'purdue-boilermakers': 'PUR', 'rutgers-scarlet-knights': 'RUT',
+                'ucla-bruins': 'UCLA', 'washington-huskies': 'UW', 'wisconsin-badgers': 'WIS'}
+LONG_OUT = re.compile(r'week|month|season|indefinite|surgery|extended|eligib|suspen|personal|transfer|redshirt|leave', re.I)
+MON = {m: i for i, m in enumerate(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], 1)}
+
+
+def covers_team(slug):
+    if slug in COVERS_TEAMS:
+        return COVERS_TEAMS[slug]
+    if slug.startswith('usc') or slug.startswith('southern-california') or slug.startswith('southern-cal-'):
+        return 'USC'
+    return None
+
+
+def fetch_covers(path=None):
+    if path:
+        return open(path, encoding='utf-8', errors='replace').read()
+    req = urllib.request.Request(COVERS_URL, headers={'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        return r.read().decode('utf-8', errors='replace')
+
+
+def parse_covers(html):
+    """Big Ten rows from the Covers page: {team key: [(player slug, shown name, status, reason, report date, note)]}."""
+    out = {}
+    for sec in html.split('<a id="')[1:]:
+        m = re.search(r'href="/sport/basketball/ncaab/teams/main/([^"]+)"', sec)
+        k = covers_team(m.group(1)) if m else None
+        if not k:
+            continue
+        rows = out.setdefault(k, [])
+        for r in re.finditer(r"/ncaab/players/\d+/([a-z0-9-]+)'[^>]*>(.*?)</a>.*?<td><b>(.*?)</b><br>\(\s*(.*?)\s*\)</td>(.*?)(?=/ncaab/players/|</tbody>)", sec, re.S):
+            slug, shown, stat, date, rest = r.groups()
+            c = re.search(r'injuryCopy">\s*(.*?)\s*</div>', rest, re.S)
+            st, _, reason = [x.strip() for x in re.sub(r'\s+', ' ', stat).partition(' - ')]
+            rows.append((slug, re.sub(r'\s+', ' ', shown).strip(), st, reason, re.sub(r'\s+', ' ', date),
+                         re.sub(r'\s+', ' ', c.group(1)).strip() if c else ''))
+    return out
+
+
+def covers_date(txt, today):
+    """'Fri, Nov 27' -> 'YYYY-MM-DD' (season years: Oct to Dec is this calendar year's fall)."""
+    m = re.search(r'([A-Z][a-z]{2})\w*\s+(\d{1,2})', txt or '')
+    if not m or m.group(1) not in MON:
+        return ''
+    mo, d = MON[m.group(1)], int(m.group(2))
+    y = today.year if (mo >= 8) == (today.month >= 8) else (today.year - 1 if mo >= 8 else today.year + 1)
+    return f'{y:04d}-{mo:02d}-{d:02d}'
+
+
+def covers_status(st, reason, note):
+    s = st.lower()
+    if 'season' in s or 'indefinite' in s:
+        return 'O'
+    if s.startswith('out'):
+        return 'O' if LONG_OUT.search(reason + ' ' + note) else 'D'
+    if s.startswith('doubt'):
+        return 'D'
+    return 'Q'  # questionable, day to day, game time decision, probable
+
+
+def covers_injuries(html, base, last_played, today, prev):
+    """Map the Covers report to pool players. Returns ({playerId: entry}, found teams, unmatched names)."""
+    pool = {}
+    for p in base['players']:
+        stem = SUFFIX.sub('', p['id'][: -(len(p['team']) + 1)])
+        pool.setdefault((p['team'], stem), p['id'])
+    by_last = {}
+    for (k, stem), pid in pool.items():
+        by_last.setdefault((k, stem.split('-')[-1]), []).append((stem, pid))
+    data = parse_covers(html)
+    players, unmatched, now_ms = {}, [], int(time.time() * 1000)
+    for k, rows in data.items():
+        for slug, shown, st, reason, date, note in rows:
+            stem = ALIASES.get((k, SUFFIX.sub('', slug)), SUFFIX.sub('', slug))
+            pid = pool.get((k, stem))
+            if not pid:  # same last name and first initial on that team
+                c = [q for s2, q in by_last.get((k, stem.split('-')[-1]), []) if s2[:1] == stem[:1]]
+                pid = c[0] if len(c) == 1 else None
+            if not pid:
+                unmatched.append(f'{shown} ({k})')
+                continue
+            rd = covers_date(date, today)
+            lp = last_played.get(pid, '')
+            if rd and lp and lp > rd:
+                continue  # played after the report: stale, treat as healthy
+            s = covers_status(st, reason, note)
+            txt = (note or f'{st}: {reason}').replace(' - ', ', ')
+            txt = f"{txt} ({st}{', ' + reason if reason else ''}; Covers, {re.sub(r'^[A-Za-z]+,\\s*', '', date)})"
+            old = prev.get(pid) or {}
+            players[pid] = {'s': s, 'note': txt, 'src': 'Covers', 'manual': False,
+                            'ts': old.get('ts') if old.get('s') == s and old.get('note') == txt and old.get('ts') else now_ms}
+    return players, sorted(data), unmatched
+
+
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
@@ -531,6 +631,7 @@ def main():
     ap.add_argument('--state', help='read league data from this JSON file instead of Firebase (testing)')
     ap.add_argument('--hoopr-dir', help='read hoopR parquet files from this folder (testing)')
     ap.add_argument('--now', help='pretend the time is this ISO time (testing)')
+    ap.add_argument('--covers', help='read the Covers injury page from this saved HTML file (testing)')
     ap.add_argument('--lock-watch', type=int, metavar='MINUTES', help='wait for a round lock within MINUTES and record it at the tip')
     a = ap.parse_args()
     if a.lock_watch:
@@ -619,19 +720,50 @@ def main():
     if unmatched:
         log('Players with 12+ minutes not in the pool:', '; '.join(sorted(unmatched)))
 
-    # 5. injuries from the Claude task's feed
-    feed_path = os.path.join(ROOT, 'feed', 'injuries.json')
-    if os.path.isfile(feed_path):
-        feed = json.load(open(feed_path))
-        cur = state.get('league/injuries') or {}
-        if (feed.get('updatedAt') or '') > (cur.get('updatedAt') or ''):
-            ids = {p['id'] for p in base['players']}
-            players = {k: v for k, v in (cur.get('players') or {}).items() if v.get('manual')}
-            for k, v in (feed.get('players') or {}).items():
-                if k in ids and k not in players:
-                    players[k] = {**v, 'manual': False}
-            writes.append(('league/injuries', {'asOf': feed.get('asOf', ''), 'updatedAt': feed['updatedAt'], 'players': players}, False))
-            log(f'Injury report: {len(players)} tagged players (as of {feed.get("asOf", "")})')
+    # 5. injuries: the Covers report every run (feed/injuries.json from the old Claude task is the fallback)
+    cur = state.get('league/injuries') or {}
+    manual = {k: v for k, v in (cur.get('players') or {}).items() if v.get('manual')}
+    inj = None
+    try:
+        html = fetch_covers(a.covers)
+        b = played(box[box['team_id'].isin(ID2K.keys())]).copy()
+        b['pid'] = b['athlete_id'].astype(str).map(match)
+        ymd = sched.drop_duplicates('game_id').set_index('game_id')['ymd']
+        b['ymd'] = b['game_id'].map(ymd)
+        last_played = b[b['pid'].notna()].groupby('pid')['ymd'].max().to_dict()
+        found, teams, unm = covers_injuries(html, base, last_played, now_et.date(), cur.get('players') or {})
+        if len(teams) < 15:
+            log(f'Covers injury page: only {len(teams)} Big Ten teams found, so the injury report was left as it is.')
+        else:
+            players = dict(manual)
+            for k, v in found.items():
+                players.setdefault(k, v)
+            inj = {'asOf': mdY(now_et), 'updatedAt': iso, 'source': 'Covers', 'players': players}
+            if unm:
+                log('Covers injuries not matched to a pool player:', '; '.join(unm))
+    except Exception as e:  # network or page change
+        log(f'Covers injury page could not be read ({type(e).__name__}: {e}); injury report left as it is.')
+    if inj is not None:
+        if inj['players'] != (cur.get('players') or {}) or inj['asOf'] != cur.get('asOf'):
+            writes.append(('league/injuries', inj, False))
+            olds = cur.get('players') or {}
+            chg = [f"{pid} {(olds.get(pid) or {}).get('s', '-')}>{(inj['players'].get(pid) or {}).get('s', '-')}"
+                   for pid in sorted(set(olds) | set(inj['players'])) if (olds.get(pid) or {}).get('s') != (inj['players'].get(pid) or {}).get('s')]
+            log(f"Injury report (Covers): {len(inj['players'])} tagged players" + (f"; changes: {', '.join(chg)}" if chg else '; no status changes'))
+        else:
+            log('Injury report unchanged.')
+    else:
+        feed_path = os.path.join(ROOT, 'feed', 'injuries.json')
+        if os.path.isfile(feed_path):
+            feed = json.load(open(feed_path))
+            if (feed.get('updatedAt') or '') > (cur.get('updatedAt') or ''):
+                ids = {p['id'] for p in base['players']}
+                players = dict(manual)
+                for k, v in (feed.get('players') or {}).items():
+                    if k in ids and k not in players:
+                        players[k] = {**v, 'manual': False}
+                writes.append(('league/injuries', {'asOf': feed.get('asOf', ''), 'updatedAt': feed['updatedAt'], 'players': players}, False))
+                log(f'Injury report (feed file): {len(players)} tagged players (as of {feed.get("asOf", "")})')
 
     # 6. game log file (a site file, committed by the workflow when it changes)
     gl_path = os.path.join(ROOT, 'gamelog.json')
