@@ -16,7 +16,9 @@ Big Ten men's basketball fantasy league hub for the 2026-27 season: draft board,
 `.github/workflows/daily-update.yml` runs `sync/sync.py` every hour. It reads ESPN box scores and
 the schedule from the sportsdataverse hoopR data, runs the hub page's own round and lineup code in a
 headless browser, and writes tip times, lineup locks, box score lines, season to date stats and the
-injury report (from `feed/injuries.json`) to Firebase. It needs the repository secret
+injury report to Firebase. Injury tags come from the Covers college basketball injury page
+(read every run; Big Ten players only, a report is dropped once the player has played since, and the
+commissioner's manual tags always win). `feed/injuries.json` is only a fallback if Covers cannot be read. It needs the repository secret
 `FIREBASE_SERVICE_ACCOUNT` (the Firebase service account key JSON). Run it any time from the
 Actions tab with **Run workflow**. Test locally with `python sync/sync.py --dry-run`.
 
