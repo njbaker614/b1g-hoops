@@ -16,8 +16,19 @@ jobs:
           python3 - <<'PY'
           import re
           s=open('page.html',encoding='utf-8',errors='replace').read()
-          print('title:',re.search(r'<title>(.*?)</title>',s,re.S).group(1).strip() if '<title>' in s else None)
-          for k in ['Purdue','Michigan State','Illinois']:
-              i=s.find(k);print('=====',k,i)
-              if i>0:print(s[i-1500:i+3500])
+          secs=re.split(r'<a id="',s)[1:]
+          print('sections',len(secs))
+          shown=0
+          for sec in secs:
+              name=sec[:sec.find('"')]
+              href=re.search(r'href="/sport/basketball/ncaab/teams/main/([^"]+)"',sec)
+              cnt=re.search(r'injuryCountColumn">\((\d+)\)',sec)
+              n=int(cnt.group(1)) if cnt else -1
+              slug=href.group(1) if href else ''
+              if any(k in slug for k in ['illinois-fighting','indiana-hoosiers','iowa-hawkeyes','maryland-terrapins','michigan-wolverines','michigan-state','minnesota-golden','nebraska-corn','northwestern-wild','ohio-state','oregon-ducks','penn-state','purdue-boiler','rutgers','southern-california','ucla','washington-huskies','wisconsin-badgers']):
+                  print('B1G',name,slug,n)
+              if n>0 and shown<2:
+                  shown+=1
+                  j=sec.find('<tbody>',sec.find('injuryContainer'))
+                  print('---- sample',name,n);print(re.sub(r'\n\s+','\n',sec[j:j+6000]))
           PY
