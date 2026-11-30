@@ -160,7 +160,7 @@ button.spos{cursor:pointer}
 @keyframes spulse{50%{box-shadow:0 0 0 4px rgba(51,214,184,.25)}}
 .sav{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.35)}
 .sav.sq{border-radius:9px;font-size:10px}.sav.empty{background:var(--s-card)}
-.snm{display:flex;flex-direction:column;min-width:0}.sn{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.snm{display:flex;flex-direction:column;min-width:0}.snlink{color:inherit;text-decoration:none}.snlink:hover{color:var(--accent);text-decoration:underline}.glback{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 14px}.glback .ghost{font-size:18px;line-height:1;padding:6px 10px}.sn{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sdot{opacity:.6}
 .snum{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:13px;color:var(--s-ink2)}.snum.strong{color:var(--s-ink);font-weight:600}
 .sact{width:30px;height:30px;border-radius:50%;border:0;font-size:18px;font-weight:700;cursor:pointer;display:grid;place-items:center}
@@ -1251,8 +1251,9 @@ let GL=null,GLERR=null;function loadGL(){if(GL||GLERR)return;GLERR=false;fetch('
 const SEAS={2025:'2024-25',2026:'2025-26',2027:'2026-27'};
 function vGameLog(){
   const all=allPlayers().filter(p=>pj(p.id)).sort((a,b)=>pj(b.id).fpg-pj(a.id).fpg);const pid=S.glP&&P()[S.glP]?S.glP:all[0]?.id;const p=P()[pid];const x=pj(pid);
-  const pick=`<div class="row" style="margin-bottom:12px;gap:8px;flex-wrap:wrap"><select id="glsel" style="min-width:260px">${all.map(q=>`<option value="${q.id}"${q.id===pid?' selected':''}>${esc(q.name)}${injOf(q.id)?' ['+injOf(q.id).s+']':''} (${q.team}) ${pj(q.id).fpg.toFixed(1)}</option>`).join('')}</select><span class="tiny muted">Tip: click any player name in the Player Pool to open his log.</span></div>`;
-  const intro=head('Game Log','Every game box score from the last two seasons plus this season, scored with league rules, and a projection for each of his 20 Big Ten games.');
+  const pick=`<div class="row" style="margin-bottom:12px;gap:8px;flex-wrap:wrap"><select id="glsel" style="min-width:260px">${all.map(q=>`<option value="${q.id}"${q.id===pid?' selected':''}>${esc(q.name)}${injOf(q.id)?' ['+injOf(q.id).s+']':''} (${q.team}) ${pj(q.id).fpg.toFixed(1)}</option>`).join('')}</select><span class="tiny muted">Tip: click any player name in the Player Pool or on a Roster Summary to open his log.</span></div>`;
+  const GLF={rosters:'Roster Summary','player-pool':'Player Pool'};const back=S.glFrom&&GLF[S.glFrom]?`<div class="glback"><button class="pri" data-act="glBack">← Back to ${GLF[S.glFrom]}</button><button class="ghost" data-act="glBack" aria-label="Close player" title="Close">✕</button></div>`:'';
+  const intro=back+head('Game Log','Every game box score from the last two seasons plus this season, scored with league rules, and a projection for each of his 20 Big Ten games.');
   if(!p)return dataNote()+intro+pick;
   const up=Array.from({length:20},(_,i)=>gp(pid,i+1)).filter(Boolean);
   const vol=MODEL.VOL[pid];const volTxt=vol==null?'not enough history':vol>=1.08?'streaky':vol<=0.88?'steady':'average';
@@ -1285,7 +1286,7 @@ function vPlayerPool(){
     <select id="pst"><option value="">All players</option><option value="avail"${f.st==='avail'?' selected':''}>Available</option><option value="owned"${f.st==='owned'?' selected':''}>On a fantasy team</option></select>
   </div>
   <p class="scrollhint">Scroll inside the table, sideways for more columns (Shift + mouse wheel works too). The name column stays put.</p><div class="tw stick2"><table><thead><tr>${sth('pp','rank','Rank','asc','n','Rank by current Proj FP/game')}${sth('pp','name','Player','asc')}${sth('pp','team','Team','asc')}${sth('pp','pos','Pos','asc')}${sth('pp','role','Projected role','asc','','Starter if he has started at least half of his games and averages 12+ minutes; players with no games keep their preseason role. Updates each morning.')}${sth('pp','own','Fantasy team','asc')}${sth('pp','proj','Proj FP/game','desc','n','Preseason projection blended with games played this season; updates each morning')}${sth('pp','cur','Current FP/game','desc','n')}${sth('pp','mpg','Min/game','desc','n','Average minutes per game this season')}${sth('pp','gp','GP','desc','n','Games played this season')}${sth('pp','pre','Preseason FP/game','desc','n','Preseason projection, never changes')}${sth('pp','vs','vs preseason','desc','n','Current FP/game minus preseason projection')}${sth('pp','note','Notes','asc')}${sth('pp','basis','Basis','asc')}</tr></thead><tbody>
-  ${sorted.map(p=>{const x=pj(p.id);const cc=curCells(p.id);return `<tr><td class="n">${x?x.rk:'—'}</td><td><a href="#game-log" data-act="glog" data-p="${p.id}"><strong>${esc(p.name)}</strong></a>${injTag(p.id)}</td><td>${chip(p.team)}</td><td class="mono">${p.pos}</td><td>${roleCell(p)}</td>${ownCell('P:'+p.id,own,di)}<td class="n"><strong>${fmtFp(x?.fpg)}</strong></td>${cc.cur}${cc.mpg}${cc.gp}<td class="n muted">${fmtFp(x?.pre)}</td>${cc.vs}<td class="small muted">${p.note?(/pending|surgery|injury/i.test(p.note)?`<span class="pill warn">${esc(p.note)}</span>`:esc(p.note)):''}</td><td class="tiny muted" style="white-space:normal;min-width:380px">${esc(x?.b||'Added by commissioner, no projection')}</td></tr>`}).join('')||'<tr><td colspan="14" class="muted">No players match these filters.</td></tr>'}
+  ${sorted.map(p=>{const x=pj(p.id);const cc=curCells(p.id);return `<tr><td class="n">${x?x.rk:'—'}</td><td><a href="#game-log" data-act="glog" data-p="${p.id}" data-from="player-pool"><strong>${esc(p.name)}</strong></a>${injTag(p.id)}</td><td>${chip(p.team)}</td><td class="mono">${p.pos}</td><td>${roleCell(p)}</td>${ownCell('P:'+p.id,own,di)}<td class="n"><strong>${fmtFp(x?.fpg)}</strong></td>${cc.cur}${cc.mpg}${cc.gp}<td class="n muted">${fmtFp(x?.pre)}</td>${cc.vs}<td class="small muted">${p.note?(/pending|surgery|injury/i.test(p.note)?`<span class="pill warn">${esc(p.note)}</span>`:esc(p.note)):''}</td><td class="tiny muted" style="white-space:normal;min-width:380px">${esc(x?.b||'Added by commissioner, no projection')}</td></tr>`}).join('')||'<tr><td colspan="14" class="muted">No players match these filters.</td></tr>'}
   </tbody></table></div>`;
 }
 function curGame(k){const t0=new Date();t0.setHours(0,0,0,0);const g=TEAM_GAMES[k];const i=g.findIndex(x=>+x.date>=+t0);return i<0?null:{i,g:g[i]}}
@@ -1344,7 +1345,7 @@ const posCls=pos=>pos==='G'?'pg':pos==='F'?'pf':pos==='C'?'pc':'pu';
 function slpRow(o){ // o:{k, slot, zone, i, edit, sel, pts, proj, act, actLab, actCls}
   const [t,v]=o.k?o.k.split(':'):['',''];const eff=S.slp.rd;
   let name='<span class="s2">Empty</span>',meta='',av='',pos=o.slot,team='';
-  if(t==='P'){const p=P()[v];team=p?.team;name=p?esc(p.name)+injTag(v):esc(v);pos=o.zone==='r'?'BN':(p?.pos||'');meta=p?`${p.pos} · ${p.team}`:'';av=`<span class="sav" style="background:${T[team]?.c||'#555'}">${initials(p?.name)}</span>`}
+  if(t==='P'){const p=P()[v];team=p?.team;name=p?`<a href="#game-log" class="snlink" data-act="glog" data-p="${esc(v)}" data-from="rosters">${esc(p.name)}</a>`+injTag(v):esc(v);pos=o.zone==='r'?'BN':(p?.pos||'');meta=p?`${p.pos} · ${p.team}`:'';av=`<span class="sav" style="background:${T[team]?.c||'#555'}">${initials(p?.name)}</span>`}
   else if(t){team=v;name=`${esc(T[v].n)} ${t==='O'?'Offense':'Defense'}`;meta=`${t==='O'?'OFF':'DEF'} · ${v}`;av=`<span class="sav sq" style="background:${T[v].c}">${v.slice(0,3)}</span>`}
   const g=team?teamGameInRound(team,eff):null;const gtxt=g?`${fmtD(g.date)} ${g.home===team?'vs '+g.away:'@ '+g.home}`:'';
   const selCls=o.sel?' sel':o.target?' tgt':'';
@@ -1648,10 +1649,11 @@ function render(){
   renderNav();
   if(aid){const el=document.getElementById(aid);if(el){el.focus();try{if(sel!=null)el.setSelectionRange(sel,sel)}catch(e){}}}
 }
-window.addEventListener('hashchange',()=>{S.confirm=null;render();window.scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{S.confirm=null;if(location.hash!=='#game-log')S.glFrom=null;render();window.scrollTo(0,0)});
 
 /* ===================== Actions ===================== */
 const V=document.getElementById('view');
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.glFrom&&location.hash==='#game-log')document.querySelector('[data-act=glBack]')?.click()});
 function uid(){return 'c'+Math.random().toString(36).slice(2,8)}
 async function saveCfg(patch,msg){const next={...S.cfg,coaches:RAWCOACHES,...patch};await write(()=>db.doc('league/config').set(next),msg)}
 let USER=null;async function loadNames(){if(!USER)return;const ids=[...new Set([...Object.values(S.links),...Object.keys(S.coachlu),S.me])].filter(x=>x&&!(x in S.names));if(!ids.length)return;try{const ps=await USER.profiles(ids);for(const id of ids)S.names[id]=ps?.[id]?.name||'';refreshNames();render()}catch(e){}}
@@ -1660,7 +1662,8 @@ async function saveMyLineup(cid,r){const prev=S.coachlu[S.me]||{};const ts=Date.
 
 V.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b||b.tagName==='SELECT')return;const a=b.dataset.act;
-  if(a==='glog'){S.glP=b.dataset.p;if(location.hash==='#game-log')render();return}
+  if(a==='glog'){S.glP=b.dataset.p;S.glFrom=b.dataset.from||null;if(location.hash==='#game-log')render();return}
+  if(a==='glBack'){const f=S.glFrom||'rosters';S.glFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash='#'+f;return}
   if(a==='joinLeague'){if(!db||!S.me)return;if((S.draft.picks||[]).length){toast('The draft has started, so new coaches cannot join.');return}const t=document.getElementById('joinTeam').value.trim().slice(0,40),n=document.getElementById('joinName').value.trim().slice(0,40);if(!t){toast('Give your team a name.');return}
     const size=leagueSize()||EXPECTED;if(size&&S.cfg.coaches.length>=size){toast('The league is full.');render();return}const prev=S.coachlu[S.me]||{};const doc={...prev,join:true,cid:'j_'+S.me,name:n,team:t,claimedAt:Date.now(),hist:[]};S.coachlu={...S.coachlu,[S.me]:doc};refreshNames();S.rosterView=doc.cid;render();await write(()=>db.doc('coachlu/'+S.me).set(doc),`Welcome, ${t} joined the league`);return}
   if(a==='invCopyLink'||a==='invCopyMsg'){const t=a==='invCopyLink'?inviteLink():inviteMsg();
