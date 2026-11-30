@@ -19,3 +19,7 @@ headless browser, and writes tip times, lineup locks, box score lines, season to
 injury report (from `feed/injuries.json`) to Firebase. It needs the repository secret
 `FIREBASE_SERVICE_ACCOUNT` (the Firebase service account key JSON). Run it any time from the
 Actions tab with **Run workflow**. Test locally with `python sync/sync.py --dry-run`.
+
+`.github/workflows/lock-watch.yml` runs every hour at :47. When a round's first tip is within 80
+minutes, it waits for the tip and records that round's lineups within seconds (`sync.py --lock-watch 80`),
+so a lineup change made after the tip can never count. The hourly update still locks any round it misses.

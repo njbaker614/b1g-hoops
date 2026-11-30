@@ -1,0 +1,37 @@
+# Records each round's lineups right at its first tip. Every hour this checks whether a round
+# locks within the next 80 minutes; if so it waits for that tip and saves the lineups within
+# seconds. The hourly League update still locks any round this misses (for example if GitHub
+# starts this job late), so nothing is lost; this just closes the gap between the tip and the lock.
+name: Lineup lock watch
+
+on:
+  schedule:
+    - cron: '47 * * * *'   # every hour at :47 (UTC)
+  workflow_dispatch: {}
+
+concurrency:
+  group: lock-watch
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: sync/requirements.txt
+      - name: Install
+        run: |
+          pip install -r sync/requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Wait for the next tip and lock the round
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python sync/sync.py --lock-watch 80

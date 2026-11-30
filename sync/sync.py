@@ -18,6 +18,10 @@ Each run:
      - league/injuries   from feed/injuries.json (written by the daily Claude task), keeping the
                          commissioner's manual entries
 Nothing is written when nothing changed. Use --dry-run to print the writes instead.
+
+Lock watch (--lock-watch MINUTES, run by .github/workflows/lock-watch.yml): if a round's first tip is
+within MINUTES, waits until that tip, reloads the league and records the round's lineups right away,
+so the lock is saved within seconds of the tip instead of at the next hourly run.
 """
 import argparse, datetime as dt, io, json, os, re, sys, time, urllib.request
 from zoneinfo import ZoneInfo
@@ -148,6 +152,78 @@ class Hub:
 
 
 # ---------------------------------------------------------------- computing
+def lock_rounds(hub, state, have, now_ms, writes):
+    """Record the lineups of every round whose first tip has passed and that is not locked yet."""
+    lk = hub.ev(JS_LOCKS, [have, now_ms])
+    locked = []
+    for R in lk['rounds']:
+        path = f"rounds/r{R['n']}"
+        cur = state.get(path) or {}
+        if R['lineups'] and not cur.get('lineups'):
+            doc = {'n': R['n'], 'lineups': R['lineups'], 'stats': cur.get('stats') or {}, 'teams': cur.get('teams') or {},
+                   'final': bool(cur.get('final')), 'lockedAt': now_ms}
+            writes.append((path, doc, False))
+            state[path] = doc
+            locked.append(R['n'])
+    return lk, locked
+
+
+def lock_watch(a, minutes):
+    """Wait for the next round's first tip (if it is within `minutes`) and lock that round at the tip."""
+    test = bool(a.state)
+    clock = (lambda: int(dt.datetime.fromisoformat(a.now).timestamp() * 1000)) if a.now else (lambda: int(time.time() * 1000))
+    db = None if test else firestore_client()
+    load = (lambda: json.load(open(a.state))) if test else (lambda: load_state(db))
+    state = load()
+    if 'league/config' not in state:
+        log('No league in the database yet. Nothing to watch.')
+        return
+    now_ms = clock()
+    have = dict((state.get('league/tips') or {}).get('times') or {})
+    hub = Hub(state)
+    try:
+        lk = hub.ev(JS_LOCKS, [have, now_ms])
+    finally:
+        hub.close()
+    soon = sorted((R['lock'], R['n']) for R in lk['rounds']
+                  if now_ms < R['lock'] <= now_ms + minutes * 60000 and not (state.get(f"rounds/r{R['n']}") or {}).get('lineups'))
+    if not soon:
+        log(f'No round locks in the next {minutes} minutes.')
+        return
+    lock, n = soon[0]
+    when = dt.datetime.fromtimestamp(lock / 1000, ET).strftime('%b %-d %-I:%M %p ET')
+    log(f'Round {n} locks at {when}; waiting {round((lock - now_ms) / 60000, 1)} minutes.')
+    if a.now:  # test run: pretend the wait happened
+        at_ms = lock + 2000
+    else:
+        while clock() < lock + 2000:
+            time.sleep(min(60, max(1, (lock + 2000 - clock()) / 1000)))
+        at_ms = clock()
+    state = load()  # fresh read right at the tip: lineup changes up to the tip count, nothing after
+    have = dict((state.get('league/tips') or {}).get('times') or {})
+    writes = []
+    hub = Hub(state)
+    try:
+        lk, locked = lock_rounds(hub, state, have, at_ms, writes)
+        if hub.errors:
+            log('Page warnings:', '; '.join(hub.errors[:5]))
+    finally:
+        hub.close()
+    if not locked:
+        log('Nothing to lock (already locked, or rosters not all set).' if lk['ready'] else 'Rosters are not all set yet, so no rounds were locked.')
+    for path, data, merge in writes:
+        if a.dry_run or db is None:
+            log(f'[dry run] set {path}: lineups for {len(data["lineups"])} teams, lockedAt {data["lockedAt"]}')
+        else:
+            db.document(path).set(data, merge=merge)
+    if locked:
+        log(f"Round {', '.join(map(str, locked))} locked {round((at_ms - lock) / 1000)} seconds after the first tip.")
+    summ = os.environ.get('GITHUB_STEP_SUMMARY')
+    if summ:
+        with open(summ, 'a') as f:
+            f.write('### Lock watch\n\n' + '\n'.join('- ' + x for x in LOG) + '\n')
+
+
 def num0(x, kind=int):
     v = pd.to_numeric(x, errors='coerce')
     return kind(0 if pd.isna(v) else v)
@@ -455,7 +531,10 @@ def main():
     ap.add_argument('--state', help='read league data from this JSON file instead of Firebase (testing)')
     ap.add_argument('--hoopr-dir', help='read hoopR parquet files from this folder (testing)')
     ap.add_argument('--now', help='pretend the time is this ISO time (testing)')
+    ap.add_argument('--lock-watch', type=int, metavar='MINUTES', help='wait for a round lock within MINUTES and record it at the tip')
     a = ap.parse_args()
+    if a.lock_watch:
+        return lock_watch(a, a.lock_watch)
     now = dt.datetime.fromisoformat(a.now) if a.now else dt.datetime.now(dt.timezone.utc)
     now_ms = int(now.timestamp() * 1000)
     now_et = now.astimezone(ET)
@@ -490,17 +569,7 @@ def main():
             log(f'Tip times added: {len(add)}')
 
         # 2. lock rounds
-        lk = hub.ev(JS_LOCKS, [have, now_ms])
-        locked = []
-        for R in lk['rounds']:
-            path = f"rounds/r{R['n']}"
-            cur = state.get(path) or {}
-            if R['lineups'] and not cur.get('lineups'):
-                doc = {'n': R['n'], 'lineups': R['lineups'], 'stats': cur.get('stats') or {}, 'teams': cur.get('teams') or {},
-                       'final': bool(cur.get('final')), 'lockedAt': now_ms}
-                writes.append((path, doc, False))
-                state[path] = doc
-                locked.append(R['n'])
+        lk, locked = lock_rounds(hub, state, have, now_ms, writes)
         if locked:
             log('Rounds locked:', ', '.join(map(str, locked)))
         elif not lk['ready']:
