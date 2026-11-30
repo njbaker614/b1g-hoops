@@ -617,7 +617,7 @@ def covers_injuries(html, base, last_played, today, prev):
                 continue  # played after the report: stale, treat as healthy
             s = covers_status(st, reason, note)
             txt = (note or f'{st}: {reason}').replace(' - ', ', ')
-            txt = f"{txt} ({st}{', ' + reason if reason else ''}; Covers, {re.sub(r'^[A-Za-z]+,\\s*', '', date)})"
+            txt = f"{txt} ({st}{', ' + reason if reason else ''}; Covers, {re.sub(r'^[A-Za-z]+,\s*', '', date)})"
             old = prev.get(pid) or {}
             players[pid] = {'s': s, 'note': txt, 'src': 'Covers', 'manual': False,
                             'ts': old.get('ts') if old.get('s') == s and old.get('note') == txt and old.get('ts') else now_ms}
