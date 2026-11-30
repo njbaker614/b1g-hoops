@@ -1,0 +1,23 @@
+# Temporary: checks that GitHub can read the Covers injury page (removed after the check).
+name: Covers probe
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch
+        run: |
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+          curl -sS -L -A "$UA" -o page.html -w "HTTP %{http_code} size %{size_download}\n" https://www.covers.com/sport/basketball/ncaab/injuries
+          python3 - <<'PY'
+          import re
+          s=open('page.html',encoding='utf-8',errors='replace').read()
+          print('title:',re.search(r'<title>(.*?)</title>',s,re.S).group(1).strip() if '<title>' in s else None)
+          for k in ['Purdue','Michigan State','Illinois']:
+              i=s.find(k);print('=====',k,i)
+              if i>0:print(s[i-1500:i+3500])
+          PY
