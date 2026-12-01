@@ -718,7 +718,7 @@ def main():
         b1g = box[box['team_id'].isin(ID2K.keys())]
         ath = {}
         for aid in b1g['athlete_id'].astype(str).unique():
-            pid = match(aid)
+            pid = match.get(aid)
             if pid:
                 ath[aid] = pid
         espn = {'ev': ev, 'ath': ath, 'team': {str(v): k for k, v in ESPN.items()}}
