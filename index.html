@@ -165,7 +165,7 @@ button.spos{cursor:pointer}
 @keyframes spulse{50%{box-shadow:0 0 0 4px rgba(51,214,184,.25)}}
 .sav{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.35)}
 .sav.sq{border-radius:9px;font-size:10px}.sav.empty{background:var(--s-card)}
-.snm{display:flex;flex-direction:column;min-width:0}.snlink{color:inherit;text-decoration:none}.snlink:hover{color:var(--accent);text-decoration:underline}.glback{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 14px}.glback .ghost{font-size:18px;line-height:1;padding:6px 10px}.sn{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.snm{display:flex;flex-direction:column;min-width:0}.slock{color:var(--warn);font-weight:600}.snlink{color:inherit;text-decoration:none}.snlink:hover{color:var(--accent);text-decoration:underline}.glback{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 14px}.glback .ghost{font-size:18px;line-height:1;padding:6px 10px}.sn{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sdot{opacity:.6}
 .snum{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:13px;color:var(--s-ink2)}.snum.strong{color:var(--s-ink);font-weight:600}
 .sact{width:30px;height:30px;border-radius:50%;border:0;font-size:18px;font-weight:700;cursor:pointer;display:grid;place-items:center}
@@ -887,6 +887,35 @@ function undoMoves(r,later){r=structuredClone(r);for(const c of later){const [ty
     if(ty==='P'){let i=r.starters.indexOf(av);if(i>=0)r.starters[i]=dv;else{i=r.reserves.indexOf(av);if(i>=0)r.reserves[i]=dv}}if(ty==='O'&&r.off===av)r.off=dv;if(ty==='D'&&r.def===av)r.def=dv}return r}
 function rosterAt(cid,t){let base=rosterBase(cid);const mine=(S.changes||[]).filter(c=>c.coach===cid&&c.drop&&c.add);const later=mine.filter(c=>c.ts>t).sort((a,b)=>b.ts-a.ts);
   if(later.length){base=undoMoves(base,later);base.ts=Math.max(0,...mine.filter(c=>c.ts<=t).map(c=>c.ts))}const d=coachDoc(cid);if(!d)return base;const h=(d.hist||[]).filter(x=>x.ts<=t&&x.ts>(base.ts||0)).sort((a,b)=>b.ts-a.ts)[0];return arrange(base,h)}
+/* Per player lineup locks (from Round 1, 2026-27). A player's starter or bench spot for a round freezes when his
+   team's game in that round tips off. Until then a coach can still swap him with another player whose game has not
+   started. Who is on the roster for a round is set at the round's first tip (adds and drops count from the next round).
+   Changes made while a round is in progress count for that round only and are saved as round lineup entries:
+   a coach's in coachlu (rh), the commissioner's in the round's own doc (edits). */
+const pTip=(pid,n)=>{const p=P()[pid];const g=p&&TEAM_GAMES[p.team]&&TEAM_GAMES[p.team][n-1];return g?tipAt(g).ts:Infinity};
+const lastTip=R=>Math.max(...R.entries.map(e=>tipAt(e.game).ts));
+function luEvents(cid,n,rd){const d=coachDoc(cid);
+  return [...((d&&d.rh)||[]).filter(e=>e&&e.n===n).map(e=>({...e,by:'c'})),...((((rd||{}).edits||{})[cid])||[]).map(e=>({...e,by:'a'}))].sort((a,b)=>a.ts-b.ts)}
+function roundLineup(cid,n,now,frozen,base,rd){
+  const R=ROUNDS[n-1],L=lockTs(R);if(!base)base=rosterAt(cid,L);
+  const mem=[...base.starters,...base.reserves],need=base.starters.length,fz=frozen||{};
+  let slot=Object.fromEntries(mem.map(p=>[p,base.starters.includes(p)?'S':'R'])),order=[...mem];
+  for(const p of mem)if(fz[p])slot[p]=fz[p];
+  for(const e of luEvents(cid,n,rd||S.rounds['r'+n])){if(!(e.ts>L&&e.ts<=now))continue;
+    const tg={};(e.s||[]).forEach(p=>tg[p]='S');(e.r||[]).forEach(p=>tg[p]='R');
+    const ch=mem.filter(p=>tg[p]&&tg[p]!==slot[p]);if(!ch.length)continue;
+    if(e.by!=='a'&&ch.some(p=>fz[p]||pTip(p,n)<=e.ts))continue; // a player whose game has started stays where he was; the whole change is ignored for this round
+    const nx={...slot};ch.forEach(p=>nx[p]=tg[p]);if(mem.filter(p=>nx[p]==='S').length!==need)continue;
+    slot=nx;order=[...(e.s||[]),...(e.r||[])].filter(p=>mem.includes(p));mem.forEach(p=>{if(!order.includes(p))order.push(p)})}
+  const st=order.filter(p=>slot[p]==='S'),rs=order.filter(p=>slot[p]==='R');
+  while(st.length>need){let i=st.length-1;while(i>=0&&fz[st[i]])i--;if(i<0)i=st.length-1;rs.unshift(st.splice(i,1)[0])}
+  while(st.length<need&&rs.length){let i=rs.findIndex(p=>!fz[p]);if(i<0)i=0;st.push(rs.splice(i,1)[0])}
+  return {starters:st,reserves:rs,off:base.off||'',def:base.def||''}}
+const luLive=rd=>!!(rd&&rd.lineups&&rd.n&&ROUNDS[rd.n-1]&&!rd.final&&!rd.plockDone);
+function luOf(rd,cid){const lu=rd&&rd.lineups&&rd.lineups[cid];if(!lu)return null;if(!luLive(rd))return lu;const f=S.rounds['r'+rd.n]||rd;if(!luLive(f))return f.lineups&&f.lineups[cid]||lu;
+  return roundLineup(cid,rd.n,Date.now(),(f.plock||{})[cid],(f.lu0||{})[cid]||(f.lineups||{})[cid]||lu,f)}
+const pLocked=(rd,cid,pid)=>!!pid&&(pTip(pid,rd.n)<=Date.now()||!!(((rd.plock||{})[cid]||{})[pid]));
+function liveRound(){const now=Date.now();return ROUNDS.find(R=>{const rd=S.rounds['r'+R.n];return luLive(rd)&&now<lastTip(R)})||null}
 function rosterOf(cid){if(S.preview===cid&&S.prevArr)return arrange(rosterBase(cid),S.prevArr);return rosterAt(cid,Date.now())}
 function myCid(){if(S.preview)return S.preview;if(!S.me)return null;const e=Object.entries(S.links).find(([c,u])=>u===S.me);return e&&S.cfg.coaches.some(c=>c.id===e[0])?e[0]:null}
 function canEditLineup(cid){return S.admin||(myCid()===cid&&!!(S.me||S.preview))}
@@ -913,7 +942,7 @@ function regPairs(n){
 function roundKind(n){const pl=plan(leagueSize());if(n<=pl.reg)return 'reg';if(n>pl.poEnd)return 'none';if(pl.spans.some(sp=>n>=sp[0]&&n<=sp[1]))return 'po';return 'break'}
 
 function scoreCoach(rd,cid){
-  const lu=rd?.lineups?.[cid];if(!lu)return null;
+  const lu=luOf(rd,cid);if(!lu)return null;
   const st=rd.stats||{},ts=rd.teams||{};
   const used=new Set(),rows=[];let starter=0,max=0;
   for(const pid of lu.starters){
@@ -1028,9 +1057,9 @@ function vHome(){
   let clock;
   const dw=draftWhen();
   if(dw&&dw>Date.now()){const ms=dw-Date.now();const dd=Math.floor(ms/864e5);clock=`<span class="lbl">Draft day</span><span class="val">${dd>=1?dd+'<small>day'+(dd>1?'s':'')+'</small>':Math.max(1,Math.ceil(ms/36e5))+'<small>hour'+(Math.ceil(ms/36e5)>1?'s':'')+'</small>'}</span><span class="small" style="color:var(--band-ink2)">${fmtDraft(dw)} · ${leagueSize()||S.cfg.coaches.length} coaches, 9 rounds, ${draftTypeName()} order, ${secTxt()}. Round 1 tips ${fmtDW(r1d)}.</span>`}
-  else if(days>0)clock=`<span class="lbl">Round 1 tips</span><span class="val">${days}<small>days</small></span><span class="small" style="color:var(--band-ink2)">${fmtDW(r1d)} · Iowa at Purdue, Rutgers at Indiana, Wisconsin at Northwestern, Oregon at UCLA. Draft and lineups due by first tip: ${fmtLock(ROUNDS[0])}.</span>`;
-  else if(live.length)clock=`<span class="lbl">Now playing</span><span class="val">Round ${live.map(r=>r.n).join(' & ')}</span><span class="small" style="color:var(--band-ink2)">${live.map(r=>`Round ${r.n}: ${fmtD(r.start)} – ${fmtD(r.end)}`).join(' · ')}${next?` · Round ${next.n} lineups lock at first tip: ${fmtLock(next)}`:''}</span>`;
-  else if(next)clock=`<span class="lbl">Next up</span><span class="val">Round ${next.n}</span><span class="small" style="color:var(--band-ink2)">Lineups lock at the first tip: ${fmtLock(next)}.</span>`;
+  else if(days>0)clock=`<span class="lbl">Round 1 tips</span><span class="val">${days}<small>days</small></span><span class="small" style="color:var(--band-ink2)">${fmtDW(r1d)} · Iowa at Purdue, Rutgers at Indiana, Wisconsin at Northwestern, Oregon at UCLA. Draft due by first tip: ${fmtLock(ROUNDS[0])}; each player locks at his own tip.</span>`;
+  else if(live.length)clock=`<span class="lbl">Now playing</span><span class="val">Round ${live.map(r=>r.n).join(' & ')}</span><span class="small" style="color:var(--band-ink2)">${live.map(r=>`Round ${r.n}: ${fmtD(r.start)} – ${fmtD(r.end)}`).join(' · ')}${next?` · Round ${next.n} starts ${fmtLock(next)}; players lock at their own tip`:''}</span>`;
+  else if(next)clock=`<span class="lbl">Next up</span><span class="val">Round ${next.n}</span><span class="small" style="color:var(--band-ink2)">Starts ${fmtLock(next)}. Each player locks when his own game tips off.</span>`;
   else clock=`<span class="lbl">Season</span><span class="val">Final</span>`;
   const coaches=S.cfg.coaches.length;
   const st=ready()?standings():null;
@@ -1069,7 +1098,7 @@ function vHome(){
     <li><strong>Playoff roster moves:</strong> teams still alive in the playoffs can keep adding and dropping free agents, same as the regular season. Moves take effect the next round that has not started. Eliminated teams' rosters are frozen.</li>
     <li>Free agents are first come, first served: once a coach adds a player, he is off the free agent list.</li>
     <li><strong>No trades</strong> between coaches this season. Roster changes are free agent adds and drops only.</li>
-    <li><strong>Coaches set their own lineups</strong> on the <a href="#rosters">Roster Summary</a> (starter and reserve swaps, reserve order) until the first game of the round tips off. The Round Schedule shows each game's tip time and marks the earliest game of every round. Changes made after that count from the next round. No new lineup means last round's lineup carries over. The commissioner can also set or fix any team's lineup.</li>
+    <li><strong>Coaches set their own lineups</strong> on the <a href="#rosters">Roster Summary</a> (starter and reserve swaps, reserve order). Each player locks when his own game in the round tips off: once his game begins he stays in your lineup or on your bench for that round. Until then you can still swap any starter and bench player whose games have not started, and those swaps count for that round. The Round Schedule shows each game's tip time. Who is on your roster for a round is set when the round's first game tips off, so adds and drops made after that count from the next round. No new lineup means last round's lineup carries over. The commissioner can also set or fix any team's lineup.</li>
    </ol></section>
    <section><h3>Injuries & reserves</h3><ol>
     <li>If a starter logs 0 minutes in his game for the round, the first reserve who played takes his place automatically, then the second.</li>
@@ -1359,13 +1388,13 @@ function slpRow(o){ // o:{k, slot, zone, i, edit, sel, pts, proj, act, actLab, a
   const posBtn=o.edit&&o.k&&t==='P'?`<button class="spos ${o.zone==='r'?'pb':posCls(pos)}${selCls}" data-act="lslot" data-zone="${o.zone}" data-i="${o.i}" aria-label="Move ${esc(name)}">${o.target?'⇅':pos}</button>`:`<span class="spos ${t==='P'?(o.zone==='r'?'pb':posCls(pos)):'pu'}">${t==='O'?'OFF':t==='D'?'DEF':pos||o.slot}</span>`;
   return `<div class="srow${o.sel?' sel':''}" ${o.edit&&o.k&&t==='P'?`draggable="true" data-zone="${o.zone}" data-i="${o.i}"`:''}>
     ${posBtn}${av||'<span class="sav empty"></span>'}
-    <span class="snm"><span class="sn">${name}</span><span class="s2">${meta}${gtxt?` <span class="sdot">•</span> ${gtxt}`:''}</span></span>
+    <span class="snm"><span class="sn">${name}</span><span class="s2">${meta}${gtxt?` <span class="sdot">•</span> ${gtxt}`:''}${o.note?` <span class="sdot">•</span> ${o.note}`:''}</span></span>
     <span class="snum">${o.proj!=null?o.proj.toFixed(1):'—'}</span><span class="snum strong">${o.pts!=null?o.pts.toFixed(1):'—'}</span>
     ${o.act?`<button class="sact ${o.actCls||''}" data-act="${o.act}" data-k="${esc(o.k)}" aria-label="${o.actLab}">${o.actCls==='drop'?'<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="10" height="2" rx="1" fill="currentColor"/></svg>':'<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="10" height="2" rx="1" fill="currentColor"/><rect x="5" y="1" width="2" height="10" rx="1" fill="currentColor"/></svg>'}</button>`:''}</div>`;
 }
 function nameEditor(cid){if(!S.nameEdit)return '';const c=coachById(cid);return `<div class="panel" style="margin:-4px 0 12px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="flex:1 1 160px">Coach name<input id="myCoachName" value="${esc(c?.name||'')}" maxlength="40"></label><label class="f" style="flex:1 1 160px">Team name<input id="myTeamName" value="${esc(c?.team||'')}" maxlength="40"></label><button class="pri" data-act="myNamesSave">Save</button><button class="ghost" data-act="myNamesCancel">Cancel</button></div><p class="tiny muted" style="margin:6px 0 0">Shown to the whole league. Leave coach name blank to use your sign in name.</p></div>`}
 function claimBox(){if(!db||!S.me||!S.cfg.coaches.length)return '';const mine=myCid();
-  if(mine){const c=coachById(mine);return S.admin?`<div class="notice" style="margin-bottom:12px">You are the commissioner and the coach of <strong>${esc(c.team||c.name)}</strong>. Roster Summary opens on your team; you can still view and fix any team. <button class="ghost" data-act="myNames">Edit my names</button></div>${nameEditor(mine)}`:`<div class="notice" style="margin-bottom:12px">You are signed in as the coach of <strong>${esc(c.team||c.name)}</strong>. Set your starters and bench any time before a round's first tip; make adds and drops on this page. <button class="ghost" data-act="myNames">Edit my names</button></div>${nameEditor(mine)}`}
+  if(mine){const c=coachById(mine);return S.admin?`<div class="notice" style="margin-bottom:12px">You are the commissioner and the coach of <strong>${esc(c.team||c.name)}</strong>. Roster Summary opens on your team; you can still view and fix any team. <button class="ghost" data-act="myNames">Edit my names</button></div>${nameEditor(mine)}`:`<div class="notice" style="margin-bottom:12px">You are signed in as the coach of <strong>${esc(c.team||c.name)}</strong>. Set your starters and bench any time; each player locks when his own game tips off; make adds and drops on this page. <button class="ghost" data-act="myNames">Edit my names</button></div>${nameEditor(mine)}`}
   if(S.admin)return '';
   const open=S.cfg.coaches.filter(c=>!S.links[c.id]&&!c.joined);const started=(S.draft.picks||[]).length>0;const size=leagueSize()||EXPECTED;const spots=size?size-S.cfg.coaches.length:0;
   const mineJ=S.coachlu[S.me];if(mineJ&&mineJ.join&&!S.cfg.coaches.some(c=>c.id===mineJ.cid))return `<div class="notice warn" style="margin-bottom:12px">The league filled up before your spot was saved. Ask the commissioner to open another spot. <button class="ghost" data-act="joinCancel">Cancel my request</button></div>`;
@@ -1376,7 +1405,7 @@ function claimBox(){if(!db||!S.me||!S.cfg.coaches.length)return '';const mine=my
    ${open.length?`<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><span class="small">Or, if the commissioner already added you:</span><select id="claimSel">${open.map(c=>`<option value="${c.id}">${esc(c.team||c.name)} · ${esc(c.name)}</option>`).join('')}</select><button class="ghost" data-act="claimTeam">This is my team</button></div>`:''}</div>`}
 function vRosters(){
   const cs=S.cfg.coaches;if(!cs.length)return dataNote()+head('Roster Summary','')+noCoaches();
-  S.slp=S.slp||{tab:'team',rd:null,f:'P',q:''};if(!S.slp.rd)S.slp.rd=effRound()||NROUNDS;
+  S.slp=S.slp||{tab:'team',rd:null,f:'P',q:''};if(!S.slp.rd||S.slp.rdAuto){S.slp.rd=liveRound()?.n||effRound()||NROUNDS;S.slp.rdAuto=true}
   {const m=myCid();const mineOK=m&&cs.some(c=>c.id===m);if(!cs.some(c=>c.id===S.rosterView)||(mineOK&&S.rvAuto&&S.rosterView===S.rvAuto&&S.rosterView!==m)){S.rosterView=mineOK?m:cs[0].id;S.rvAuto=mineOK?null:S.rosterView}}
   const cid=S.rosterView,c=coachById(cid),tab=S.slp.tab,rn=S.slp.rd,R=ROUNDS[rn-1];
   const hue=hueOf(c.name+c.team);
@@ -1398,23 +1427,27 @@ function vRosters(){
 function lineupProj(lu,rn){return [...(lu.starters||[]).map(p=>gp(p,rn)?.mean??pj(p)?.fpg??0),lu.off?(gu('O',lu.off,rn)?.mean??TPROJ[lu.off].ofp):0,lu.def?(gu('D',lu.def,rn)?.mean??TPROJ[lu.def].dfp):0].reduce((a,b)=>a+b,0)}
 function slpTeam(cid,rn,R,rdSel){
   const rd=S.rounds['r'+rn];const locked=!!rd?.lineups?.[cid];const eff=effRound();
-  const edit=canEditLineup(cid)&&!locked&&(eff==null||rn>=eff);
+  const live=locked&&luLive(rd)&&Date.now()<lastTip(ROUNDS[rn-1]);
+  const edit=canEditLineup(cid)&&(live||(!locked&&(eff==null||rn>=eff)));
   const sc=locked?scoreCoach(rd,cid):null;
-  const r=locked?rd.lineups[cid]:rosterOf(cid);
+  const r=locked?luOf(rd,cid):rosterOf(cid);
+  const lockedP=pid=>live&&pLocked(rd,cid,pid);const canOverride=S.admin&&myCid()!==cid;
+  const lockNote=pid=>{if(!live||!pid)return '';if(lockedP(pid))return '<span class="slock">🔒 Locked</span>';const t=pTip(pid,rn);return isFinite(t)?`<span class="s2">locks ${new Date(t).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})}</span>`:''};
   const ptsOf=pid=>{if(!sc)return null;const row=sc.rows.find(x=>x.pid===pid&&!x.out);return row&&!row.pending?row.fp:null};
   const sel=S.lineupSel;const mv=S.mv&&S.mv.c===cid&&S.mv.add?S.mv:null;const dropKind=mv?mv.add[0]:null;
   const rowFor=(pid,zone,i)=>{const k=pid?'P:'+pid:'';const isSel=sel&&sel.zone===zone&&sel.i===i;
-    return slpRow({k,slot:zone==='r'?'BN':'',zone,i,edit,sel:isSel,target:edit&&sel&&!isSel&&pid,proj:pid?(gp(pid,rn)?.mean??pj(pid)?.fpg):null,rng:pid?gp(pid,rn):null,pts:ptsOf(pid),
+    const re=edit&&!(lockedP(pid)&&!canOverride);
+    return slpRow({k,slot:zone==='r'?'BN':'',zone,i,edit:re,sel:isSel,target:re&&sel&&!isSel&&pid,note:lockNote(pid),proj:pid?(gp(pid,rn)?.mean??pj(pid)?.fpg):null,rng:pid?gp(pid,rn):null,pts:ptsOf(pid),
       act:mv&&dropKind==='P'&&pid?'mvPickDrop':null,actLab:'Drop',actCls:'drop'})};
   const unitRow=(t,k)=>slpRow({k:k?t+':'+k:'',slot:t==='O'?'OFF':'DEF',zone:'u',i:0,edit:false,proj:k?(gu(t,k,rn)?.mean??(t==='O'?TPROJ[k].ofp:TPROJ[k].dfp)):null,rng:k?gu(t,k,rn):null,
     pts:sc&&k?(t==='O'?sc.off:sc.def):null,act:mv&&dropKind===t&&k?'mvPickDrop':null,actLab:'Drop',actCls:'drop'});
   const projTot=lineupProj(r,rn);
   const banner=mv?`<div class="sban"><span>Adding <strong>${esc(itemText(mv.add))}</strong>${mv.drop?`, dropping <strong>${esc(itemText(mv.drop))}</strong>`:'. Tap − next to who should be dropped.'}</span><span class="row" style="gap:6px">${mv.drop?`<button class="steal" data-act="move">${S.admin?'Approve':'Confirm move'}</button>`:''}<button class="sghost" data-act="mvCancel">Cancel</button></span></div>`:'';
-  return `${banner}<div class="srow0"><div><div class="ssec">Starters</div><div class="s2">${edit?'Tap a position button, then tap another player to swap. Or drag a row.':locked?`Round ${rn} lineup is locked.`:'Read only.'}</div></div>${rdSel}</div>
+  return `${banner}<div class="srow0"><div><div class="ssec">Starters</div><div class="s2">${live?`Round ${rn} is in progress. Each player locks when his game tips off. ${edit?'Swap any starter and bench player whose games have not started; changes here count for this round only.':''}`:edit?'Tap a position button, then tap another player to swap. Or drag a row.':locked?`Round ${rn} lineup is locked.`:'Read only.'}</div></div>${rdSel}</div>
    <div class="scols"><span></span><span></span><span></span><span>Proj</span><span>Pts</span>${mv?'<span></span>':''}</div>
    ${Array.from({length:5},(_,i)=>rowFor(r.starters[i]||'','s',i)).join('')}
    ${unitRow('O',r.off)}${unitRow('D',r.def)}
-   <div class="stot"><span>${R?`${fmtD(R.start)} to ${fmtD(R.end)}`:''}${edit&&eff?` · lineup locks at first tip: ${fmtLock(ROUNDS[eff-1])}`:''}</span><span>Proj <strong>${projTot.toFixed(1)}</strong>${sc?` · Pts <strong>${r1(sc.total).toFixed(1)}</strong>`:''}</span></div>
+   <div class="stot"><span>${R?`${fmtD(R.start)} to ${fmtD(R.end)}`:''}${live?' · players lock at their own tip':edit&&eff?` · roster set at first tip: ${fmtLock(ROUNDS[eff-1])}`:''}</span><span>Proj <strong>${projTot.toFixed(1)}</strong>${sc?` · Pts <strong>${r1(sc.total).toFixed(1)}</strong>`:''}</span></div>
    <div class="ssec" style="margin-top:18px">Bench</div><div class="s2" style="margin-bottom:6px">The first bench player subs in for a starter who logs 0 minutes.</div>
    ${Array.from({length:2},(_,i)=>rowFor(r.reserves[i]||'','r',i)).join('')}`;
 }
@@ -1424,7 +1457,7 @@ function slpMatchup(cid,rn,R,rdSel){
   if(!pr)return head+`<div class="sempty">${kind==='break'?'Break round.':kind==='none'?'Season over.':kind==='po'?'Not in a playoff game this round.':'Bye this round.'}</div>`;
   const opp=pr[0]===cid?pr[1]:pr[0];if(!opp)return head+`<div class="sempty">Bye this round.</div>`;
   const rd=S.rounds['r'+rn];
-  const side=x=>{const lu=rd?.lineups?.[x]||rosterOf(x);const sc=rd?.lineups?.[x]?scoreCoach(rd,x):null;
+  const side=x=>{const lu=luOf(rd,x)||rosterOf(x);const sc=rd?.lineups?.[x]?scoreCoach(rd,x):null;
     const proj=lineupProj(lu,rn);
     const cc=coachById(x);return {cc,lu,sc,proj}};
   const A=side(cid),B=side(opp);const win=A.sc&&B.sc&&rd?.final?decide(A.sc,B.sc):0;
@@ -1736,15 +1769,15 @@ V.addEventListener('click',async e=>{
     await saveCfg({postponed:m},was?'Postponed mark removed':`${g?T[g.away].n+' at '+T[g.home].n:'Game'} marked postponed. The site will score it by the postponed games rule.`);return}
   if(a==='saveTips'){const times={...(S.tips||{})};let bad=0;V.querySelectorAll('input[data-tip]').forEach(i=>{const v=i.value.trim().toUpperCase().replace(/\s+/g,' ');if(!v){delete times[i.dataset.tip];return}const m=v.match(/^(\d{1,2})(?::(\d{2}))?\s*([AP])\.?M\.?$/);if(!m){bad++;return}times[i.dataset.tip]=`${+m[1]}:${m[2]||'00'} ${m[3]}M`});if(bad){toast(`${bad} time${bad>1?'s':''} not saved. Use a format like 7:00 PM.`);return}S.editTips=null;await write(()=>db.doc('league/tips').set({times}),'Tip times saved');return}
   if(a==='slpTab'){S.slp.tab=b.dataset.t;S.lineupSel=null;render();return}
-  if(a==='slpRd'){S.slp.rd=Math.min(NROUNDS,Math.max(1,S.slp.rd+ +b.dataset.d));S.lineupSel=null;render();return}
+  if(a==='slpRd'){S.slp.rd=Math.min(NROUNDS,Math.max(1,S.slp.rd+ +b.dataset.d));S.slp.rdAuto=false;S.lineupSel=null;render();return}
   if(a==='slpTeamGo'){S.rosterView=b.dataset.c;S.slp.tab='team';S.lineupSel=null;S.mv=null;render();return}
   if(a==='slpF'){S.slp.f=b.dataset.f;render();return}
-  if(a==='mvPickAdd'){S.mv={c:S.rosterView,add:b.dataset.k,drop:''};S.slp.tab='team';S.slp.rd=effRound()||S.slp.rd;S.lineupSel=null;render();window.scrollTo(0,0);return}
+  if(a==='mvPickAdd'){S.mv={c:S.rosterView,add:b.dataset.k,drop:''};S.slp.tab='team';S.slp.rd=effRound()||S.slp.rd;S.slp.rdAuto=false;S.lineupSel=null;render();window.scrollTo(0,0);return}
   if(a==='mvPickDrop'){S.mv={...S.mv,drop:b.dataset.k};render();return}
   if(a==='mvCancel'){S.mv=null;render();return}
   if(a==='rview'){S.rosterView=b.dataset.c;S.lineupSel=null;S.mv=null;render();return}
   if(a==='lcancel'){S.lineupSel=null;render();return}
-  if(a==='lslot'){if(S.dragJustEnded)return;const z=b.dataset.zone,ix=+b.dataset.i;if(!S.lineupSel){const rr=rosterOf(S.rosterView);if(!(z==='s'?rr.starters:rr.reserves)[ix])return;S.lineupSel={zone:z,i:ix};render();return}const from=S.lineupSel;S.lineupSel=null;if(from.zone===z&&from.i===ix){render();return}await swapSlots(S.rosterView,from,{zone:z,i:ix});return}
+  if(a==='lslot'){if(S.dragJustEnded)return;const z=b.dataset.zone,ix=+b.dataset.i;if(!S.lineupSel){const rr=viewLu(S.rosterView);if(!(z==='s'?rr.starters:rr.reserves)[ix])return;S.lineupSel={zone:z,i:ix};render();return}const from=S.lineupSel;S.lineupSel=null;if(from.zone===z&&from.i===ix){render();return}await swapSlots(S.rosterView,from,{zone:z,i:ix});return}
   if(a==='resup'){const r=structuredClone(rosterOf(b.dataset.c));r.reserves.reverse();await write(()=>setRoster(b.dataset.c,r),'Reserve order updated')}
   if(a==='lock'){await lockRound(S.resRound)}
   if(a==='saveRound'){await saveRound(false)}
@@ -1791,10 +1824,25 @@ async function ensureLocks(){ // lock any round whose first tip has passed befor
   for(const R of ROUNDS){if(lockTs(R)>now)continue;if(R.end.getTime()+864e5<now)continue;const rd=S.rounds['r'+R.n];if(rd?.lineups)continue;
     if(!S.cfg.coaches.every(c=>rosterOf(c.id).starters.length))continue;
     const lineups={};for(const c of S.cfg.coaches){const ro=rosterAt(c.id,lockTs(R));lineups[c.id]={starters:[...ro.starters],reserves:[...ro.reserves],off:ro.off,def:ro.def}}
-    const doc={n:R.n,lineups,stats:rd?.stats||{},teams:rd?.teams||{},final:false,lockedAt:now};S.rounds={...S.rounds,['r'+R.n]:doc};S.work[R.n]=structuredClone(doc);
+    const doc={n:R.n,lineups,lu0:structuredClone(lineups),plock:{},stats:rd?.stats||{},teams:rd?.teams||{},final:false,lockedAt:now};S.rounds={...S.rounds,['r'+R.n]:doc};S.work[R.n]=structuredClone(doc);
     try{await db.doc('rounds/r'+R.n).set(doc)}catch(e){console.error(e)}}
 }
+function viewLu(cid){const n=S.slp&&S.slp.rd,rd=n&&S.rounds['r'+n];return rd&&rd.lineups&&rd.lineups[cid]&&luLive(rd)?luOf(rd,cid):rosterOf(cid)}
+async function saveRoundLu(cid,n,lu){const ts=Date.now(),e={n,ts,s:[...lu.starters],r:[...lu.reserves]};
+  if(S.admin){const rd=S.rounds['r'+n];const ed={...(rd.edits||{})};ed[cid]=[...(ed[cid]||[]),{ts,s:e.s,r:e.r}].slice(-40);S.rounds={...S.rounds,['r'+n]:{...rd,edits:ed}};if(S.work[n])S.work[n]={...S.work[n],edits:ed};await db.doc('rounds/r'+n).update({edits:ed});return}
+  const prev=S.coachlu[S.me]||{};const rh=[...(prev.rh||[]).filter(x=>x&&x.n>=n-2),e].slice(-40);const doc={...prev,cid,claimedAt:prev.claimedAt||ts,rh};S.coachlu={...S.coachlu,[S.me]:doc};await db.doc('coachlu/'+S.me).set(doc)}
 async function swapSlots(cid,a,b){
+  {const n=S.slp&&S.slp.rd,rd=n&&S.rounds['r'+n];
+   if(rd&&rd.lineups&&rd.lineups[cid]&&luLive(rd)){ // a round in progress: swaps count for this round only, between players whose games have not started
+    if(Date.now()>=lastTip(ROUNDS[n-1])){toast(`Every Round ${n} game has started, so the lineup is locked.`);render();return}
+    const lu=structuredClone(luOf(rd,cid));const arr=z=>z==='s'?lu.starters:lu.reserves;const pa=arr(a.zone)[a.i],pb=arr(b.zone)[b.i];const nm=x=>P()[x]?.name||x;
+    if(!pa||!pb){toast('Drop onto a player to swap.');render();return}
+    if(a.zone===b.zone){toast('Swap a starter with a bench player.');render();return}
+    const lk=[pa,pb].find(x=>pLocked(rd,cid,x));
+    if(lk&&!(S.admin&&myCid()!==cid)){toast(`${nm(lk)}'s Round ${n} game has started, so he is locked for this round.`);render();return}
+    arr(a.zone)[a.i]=pb;arr(b.zone)[b.i]=pa;
+    if(S.preview){toast('Preview only: this swap was not saved');return}
+    render();await write(()=>saveRoundLu(cid,n,lu),`${nm(pa)} and ${nm(pb)} swapped for Round ${n}`);render();return}}
   await ensureLocks();
   const r=structuredClone(rosterOf(cid));const arr=z=>z==='s'?r.starters:r.reserves;
   const pa=arr(a.zone)[a.i],pb=arr(b.zone)[b.i];if(!pa&&!pb)return;
@@ -1864,12 +1912,12 @@ async function doMove(){
 }
 async function lockRound(rn){
   const lineups={};for(const c of S.cfg.coaches){const r=rosterOf(c.id);lineups[c.id]={starters:[...r.starters],reserves:[...r.reserves],off:r.off,def:r.def}}
-  const cur=S.rounds['r'+rn]||{};const doc={n:rn,lineups,stats:cur.stats||{},teams:cur.teams||{},final:false,lockedAt:Date.now()};
+  const cur=S.rounds['r'+rn]||{};const doc={n:rn,lineups,lu0:structuredClone(lineups),plock:{},stats:cur.stats||{},teams:cur.teams||{},final:false,lockedAt:Date.now()};
   S.work[rn]=structuredClone(doc);
   await write(()=>db.doc('rounds/r'+rn).set(doc),`Round ${rn} lineups locked`);
 }
 async function saveRound(final){
-  const rn=S.resRound;const w=S.work[rn];if(!w)return;const doc={...w,final:!!final};
+  const rn=S.resRound;const w=S.work[rn];if(!w)return;const cur=S.rounds['r'+rn]||{};const doc={...w,final:!!final};for(const k of ['lineups','lu0','plock','plockDone','edits'])if(cur[k]!==undefined)doc[k]=cur[k];
   S.dirty=false;
   await write(()=>db.doc('rounds/r'+rn).set(doc),final?`Round ${rn} is final`:`Round ${rn} saved`);
 }

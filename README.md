@@ -22,6 +22,14 @@ commissioner's manual tags always win). `feed/injuries.json` is only a fallback 
 `FIREBASE_SERVICE_ACCOUNT` (the Firebase service account key JSON). Run it any time from the
 Actions tab with **Run workflow**. Test locally with `python sync/sync.py --dry-run`.
 
-`.github/workflows/lock-watch.yml` runs every hour at :47. When a round's first tip is within 80
-minutes, it waits for the tip and records that round's lineups within seconds (`sync.py --lock-watch 80`),
-so a lineup change made after the tip can never count. The hourly update still locks any round it misses.
+Lineups lock per player: a player's starter or bench spot for a round freezes when his own game in that
+round tips off, and swaps between players whose games have not started still count for that round. A round's
+roster (who is on each team) is set at its first tip, so adds and drops count from the next round. Changes made
+while a round is in progress are saved as round lineup entries (`rh` in a coach's `coachlu` doc, `edits` in the
+round doc for the commissioner); the update job rebuilds each round lineup and freezes players at their tips
+(`plock`, with `lu0` holding the lineup at the first tip).
+
+`.github/workflows/lock-watch.yml` runs every hour at :47. For every game tip in the next 80 minutes it waits
+for the tip, then records the round's lineups (first tip) and freezes the players whose games just started,
+within seconds (`sync.py --lock-watch 80`), so a lineup change made after a tip can never count. The hourly
+update does the same for anything the watch misses.

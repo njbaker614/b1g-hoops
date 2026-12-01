@@ -115,6 +115,21 @@ return {ready,rounds:ROUNDS.map(R=>{const L=lockTs(R);return {n:R.n,lock:L,lineu
  return [c.id,{starters:[...ro.starters],reserves:[...ro.reserves],off:ro.off||'',def:ro.def||''}]})):null}})}}"""
 
 
+# Per player locks: while a round is in progress, rebuild each coach's round lineup (swaps between players whose
+# games have not started count) and freeze every player whose game has tipped (plock), so later edits cannot move him.
+JS_PROG = """([tips,now,docs])=>{S.tips=tips;const out={};
+for(const rd of docs){const n=rd.n,R=ROUNDS[n-1];if(!R||!rd.lineups||rd.final||rd.plockDone)continue;
+ const lineups={},plock={};let all=true;
+ for(const cid of Object.keys(rd.lineups)){const base=(rd.lu0||{})[cid]||rd.lineups[cid];const fz={...((rd.plock||{})[cid]||{})};
+  const lu=roundLineup(cid,n,now,fz,base,rd);lineups[cid]=lu;
+  for(const p of [...lu.starters,...lu.reserves]){if(!fz[p]&&pTip(p,n)<=now)fz[p]=lu.starters.includes(p)?'S':'R';if(!fz[p])all=false}
+  plock[cid]=fz}
+ out[n]={lineups,plock,plockDone:all&&now>=lastTip(R)}}
+return out}"""
+
+JS_TIPS = """([tips])=>{S.tips=tips;return ROUNDS.map(R=>({n:R.n,lock:lockTs(R),tips:[...new Set(R.entries.map(e=>tipAt(e.game).ts))]}))}"""
+
+
 class Hub:
     def __init__(self, store):
         from playwright.sync_api import sync_playwright
@@ -160,16 +175,37 @@ def lock_rounds(hub, state, have, now_ms, writes):
         path = f"rounds/r{R['n']}"
         cur = state.get(path) or {}
         if R['lineups'] and not cur.get('lineups'):
-            doc = {'n': R['n'], 'lineups': R['lineups'], 'stats': cur.get('stats') or {}, 'teams': cur.get('teams') or {},
-                   'final': bool(cur.get('final')), 'lockedAt': now_ms}
+            doc = {'n': R['n'], 'lineups': R['lineups'], 'lu0': json.loads(json.dumps(R['lineups'])), 'plock': {},
+                   'stats': cur.get('stats') or {}, 'teams': cur.get('teams') or {}, 'final': bool(cur.get('final')), 'lockedAt': now_ms}
             writes.append((path, doc, False))
             state[path] = doc
             locked.append(R['n'])
     return lk, locked
 
 
+def progress_rounds(hub, state, have, now_ms, writes):
+    """Per player locks for rounds in progress. Returns [(round, newly frozen players)]."""
+    docs = [{**d, 'n': d.get('n') or int(k[8:])} for k, d in state.items() if k.startswith('rounds/r') and isinstance(d, dict)
+            and d.get('lineups') and not d.get('final') and not d.get('plockDone')]
+    out = hub.ev(JS_PROG, [have, now_ms, docs]) if docs else {}
+    changed = []
+    for n, res in out.items():
+        path = f'rounds/r{n}'
+        cur = state.get(path) or {}
+        newly = sum(len(v) for v in res['plock'].values()) - sum(len(v) for v in (cur.get('plock') or {}).values())
+        if res['lineups'] != cur.get('lineups') or res['plock'] != (cur.get('plock') or {}) or res['plockDone'] != bool(cur.get('plockDone')):
+            upd = {'lineups': res['lineups'], 'plock': res['plock'], 'plockDone': res['plockDone']}
+            if not cur.get('lu0'):
+                upd['lu0'] = cur.get('lineups')
+            writes.append((path, upd, True))
+            state[path] = {**cur, **upd}
+            changed.append((int(n), newly))
+    return changed
+
+
 def lock_watch(a, minutes):
-    """Wait for the next round's first tip (if it is within `minutes`) and lock that round at the tip."""
+    """Wake at every game tip in the next `minutes` (for rounds starting or in progress), and right at each tip
+    record the round's lineups (first tip) and freeze the players whose games just started."""
     test = bool(a.state)
     clock = (lambda: int(dt.datetime.fromisoformat(a.now).timestamp() * 1000)) if a.now else (lambda: int(time.time() * 1000))
     db = None if test else firestore_client()
@@ -178,46 +214,50 @@ def lock_watch(a, minutes):
     if 'league/config' not in state:
         log('No league in the database yet. Nothing to watch.')
         return
-    now_ms = clock()
+    start = clock()
     have = dict((state.get('league/tips') or {}).get('times') or {})
     hub = Hub(state)
     try:
-        lk = hub.ev(JS_LOCKS, [have, now_ms])
+        rr = hub.ev(JS_TIPS, [have])
     finally:
         hub.close()
-    soon = sorted((R['lock'], R['n']) for R in lk['rounds']
-                  if now_ms < R['lock'] <= now_ms + minutes * 60000 and not (state.get(f"rounds/r{R['n']}") or {}).get('lineups'))
-    if not soon:
-        log(f'No round locks in the next {minutes} minutes.')
+    tips = sorted({t for R in rr if not (state.get(f"rounds/r{R['n']}") or {}).get('final')
+                   and not (state.get(f"rounds/r{R['n']}") or {}).get('plockDone')
+                   for t in R['tips'] if start < t <= start + minutes * 60000})
+    if not tips:
+        log(f'No game tips in the next {minutes} minutes.')
         return
-    lock, n = soon[0]
-    when = dt.datetime.fromtimestamp(lock / 1000, ET).strftime('%b %-d %-I:%M %p ET')
-    log(f'Round {n} locks at {when}; waiting {round((lock - now_ms) / 60000, 1)} minutes.')
-    if a.now:  # test run: pretend the wait happened
-        at_ms = lock + 2000
-    else:
-        while clock() < lock + 2000:
-            time.sleep(min(60, max(1, (lock + 2000 - clock()) / 1000)))
-        at_ms = clock()
-    state = load()  # fresh read right at the tip: lineup changes up to the tip count, nothing after
-    have = dict((state.get('league/tips') or {}).get('times') or {})
-    writes = []
-    hub = Hub(state)
-    try:
-        lk, locked = lock_rounds(hub, state, have, at_ms, writes)
-        if hub.errors:
-            log('Page warnings:', '; '.join(hub.errors[:5]))
-    finally:
-        hub.close()
-    if not locked:
-        log('Nothing to lock (already locked, or rosters not all set).' if lk['ready'] else 'Rosters are not all set yet, so no rounds were locked.')
-    for path, data, merge in writes:
-        if a.dry_run or db is None:
-            log(f'[dry run] set {path}: lineups for {len(data["lineups"])} teams, lockedAt {data["lockedAt"]}')
+    log('Tips to watch: ' + ', '.join(dt.datetime.fromtimestamp(t / 1000, ET).strftime('%b %-d %-I:%M %p') for t in tips))
+    for t in tips:
+        if a.now:  # test run: pretend the wait happened
+            at_ms = t + 2000
         else:
-            db.document(path).set(data, merge=merge)
-    if locked:
-        log(f"Round {', '.join(map(str, locked))} locked {round((at_ms - lock) / 1000)} seconds after the first tip.")
+            while clock() < t + 2000:
+                time.sleep(min(60, max(1, (t + 2000 - clock()) / 1000)))
+            at_ms = clock()
+        state = load()  # fresh read right at the tip
+        have = dict((state.get('league/tips') or {}).get('times') or {})
+        writes = []
+        hub = Hub(state)
+        try:
+            lk, locked = lock_rounds(hub, state, have, at_ms, writes)
+            prog = progress_rounds(hub, state, have, at_ms, writes)
+            if hub.errors:
+                log('Page warnings:', '; '.join(hub.errors[:5]))
+        finally:
+            hub.close()
+        for path, data, merge in writes:
+            if a.dry_run or db is None:
+                log(f'[dry run] {"update" if merge else "set"} {path}: ' + (json.dumps(data, default=str) if os.environ.get('SYNC_FULL_LOG') else ', '.join(data)))
+            else:
+                db.document(path).set(data, merge=merge)
+        when = dt.datetime.fromtimestamp(t / 1000, ET).strftime('%-I:%M %p')
+        if locked:
+            log(f"{when}: Round {', '.join(map(str, locked))} rosters set {round((at_ms - t) / 1000)} seconds after the first tip.")
+        for n, newly in prog:
+            log(f'{when}: Round {n}: {newly} player spots frozen {round((at_ms - t) / 1000)} seconds after the tip.')
+        if not locked and not prog:
+            log(f'{when}: nothing to lock.' if lk['ready'] else f'{when}: rosters are not all set yet.')
     summ = os.environ.get('GITHUB_STEP_SUMMARY')
     if summ:
         with open(summ, 'a') as f:
@@ -671,6 +711,8 @@ def main():
 
         # 2. lock rounds
         lk, locked = lock_rounds(hub, state, have, now_ms, writes)
+        for n, newly in progress_rounds(hub, state, have, now_ms, writes):
+            log(f'Round {n}: round lineups updated ({newly} player spots newly frozen at their tips)')
         if locked:
             log('Rounds locked:', ', '.join(map(str, locked)))
         elif not lk['ready']:
