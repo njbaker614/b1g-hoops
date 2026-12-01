@@ -709,6 +709,25 @@ def main():
             have.update(add)
             log(f'Tip times added: {len(add)}')
 
+        # 1b. ESPN ids for live scoring on the website: league game -> ESPN event, ESPN player -> pool player, ESPN team -> key
+        ev = {}
+        for g in base['games']:
+            r = match_game(sched, g)
+            if r is not None:
+                ev[str(g['id'])] = str(r['game_id'])
+        b1g = box[box['team_id'].isin(ID2K.keys())]
+        ath = {}
+        for aid in b1g['athlete_id'].astype(str).unique():
+            pid = match(aid)
+            if pid:
+                ath[aid] = pid
+        espn = {'ev': ev, 'ath': ath, 'team': {str(v): k for k, v in ESPN.items()}}
+        cur_espn = state.get('league/espn') or {}
+        if {k: cur_espn.get(k) for k in espn} != espn:
+            writes.append(('league/espn', {**espn, 'updatedAt': iso}, False))
+            state['league/espn'] = espn
+            log(f'ESPN ids for live scoring: {len(ev)} games, {len(ath)} players')
+
         # 2. lock rounds
         lk, locked = lock_rounds(hub, state, have, now_ms, writes)
         for n, newly in progress_rounds(hub, state, have, now_ms, writes):

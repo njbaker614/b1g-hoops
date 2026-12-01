@@ -165,7 +165,7 @@ button.spos{cursor:pointer}
 @keyframes spulse{50%{box-shadow:0 0 0 4px rgba(51,214,184,.25)}}
 .sav{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.35)}
 .sav.sq{border-radius:9px;font-size:10px}.sav.empty{background:var(--s-card)}
-.snm{display:flex;flex-direction:column;min-width:0}.slock{color:var(--warn);font-weight:600}.snlink{color:inherit;text-decoration:none}.snlink:hover{color:var(--accent);text-decoration:underline}.glback{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 14px}.glback .ghost{font-size:18px;line-height:1;padding:6px 10px}.sn{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.snm{display:flex;flex-direction:column;min-width:0}.slive{display:inline-block;font:700 10px/1 var(--f-mono);letter-spacing:.06em;color:#fff;background:#c8321e;border-radius:3px;padding:2px 4px;vertical-align:1px}.slive.done{background:var(--ink3)}.slock{color:var(--warn);font-weight:600}.snlink{color:inherit;text-decoration:none}.snlink:hover{color:var(--accent);text-decoration:underline}.glback{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 14px}.glback .ghost{font-size:18px;line-height:1;padding:6px 10px}.sn{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sdot{opacity:.6}
 .snum{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:13px;color:var(--s-ink2)}.snum.strong{color:var(--s-ink);font-weight:600}
 .sact{width:30px;height:30px;border-radius:50%;border:0;font-size:18px;font-weight:700;cursor:pointer;display:grid;place-items:center}
@@ -941,6 +941,55 @@ function regPairs(n){
 }
 function roundKind(n){const pl=plan(leagueSize());if(n<=pl.reg)return 'reg';if(n>pl.poEnd)return 'none';if(pl.spans.some(sp=>n>=sp[0]&&n<=sp[1]))return 'po';return 'break'}
 
+/* Live scoring (display only, website). While league games are on, each page reads ESPN's live box scores about every
+   minute. A live line counts only once the player has checked in (or his game is final), so no automatic bench sub
+   happens mid game; team offense and defense count once the game is final. Official box scores (filled by the update
+   job, reviewed by the commissioner) always replace live numbers, and standings never use live numbers. */
+const LIVE={g:{},busy:false,at:0};
+const liveNum=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
+function liveEv(k,n){const g=teamGameInRound(k,n);return g&&S.espn&&S.espn.ev?S.espn.ev[g.id]:null}
+const liveG=(k,n)=>{const ev=liveEv(k,n);return ev?LIVE.g[ev]||null:null};
+function liveWanted(){const m=S.espn&&S.espn.ev;if(!m)return [];const now=Date.now(),out=new Set();
+  for(const R of ROUNDS){const rd=S.rounds['r'+R.n];if(!rd||!rd.lineups||rd.final)continue;
+    for(const e of R.entries){const g=e.game,ev=m[g.id];if(!ev)continue;const t=tipAt(g).ts;const lg=LIVE.g[ev];
+      if(t-5*6e4<=now&&now-t<6*36e5&&!(lg&&lg.state==='post'))out.add(ev)}}
+  return [...out]}
+function liveParse(d){const c=d&&d.header&&d.header.competitions&&d.header.competitions[0];if(!c)return null;const stt=c.status||{},ty=stt.type||{};
+  const tm=S.espn.team||{},ath=S.espn.ath||{},pm=P();const g={state:ty.state||'pre',detail:ty.shortDetail||ty.detail||'',period:+stt.period||0,clock:stt.displayClock||'',score:{},lines:{},at:Date.now()};
+  for(const x of c.competitors||[]){const k=tm[String(x.team&&x.team.id)];if(k)g.score[k]=liveNum(x.score)}
+  for(const t of ((d.boxscore||{}).players||[])){const k=tm[String(t.team&&t.team.id)];if(!k)continue;const st=(t.statistics||[])[0]||{};const lab=st.labels||st.names||[];
+    for(const a of st.athletes||[]){let pid=ath[String(a.athlete&&a.athlete.id)];if(!pid){const c2=slug((a.athlete&&a.athlete.displayName)||'')+'-'+k.toLowerCase();if(pm[c2])pid=c2}if(!pid)continue;
+      const v=a.stats||[];const f=n=>{const i=lab.indexOf(n);return i<0?0:liveNum(v[i])};
+      g.lines[pid]=v.length?{min:f('MIN'),pts:f('PTS'),reb:f('REB'),ast:f('AST'),stl:f('STL'),blk:f('BLK'),to:f('TO')}:{min:0,pts:0,reb:0,ast:0,stl:0,blk:0,to:0}}}
+  return g}
+async function livePoll(){if(!ON_SITE||LIVE.busy||!S.espn||document.hidden)return;const evs=liveWanted();if(!evs.length)return;LIVE.busy=true;let ch=false;
+  try{await Promise.all(evs.map(async ev=>{try{const r=await fetch('https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/summary?event='+encodeURIComponent(ev),{cache:'no-store'});if(!r.ok)return;const g=liveParse(await r.json());if(g){LIVE.g[ev]=g;ch=true}}catch(e){}}))}finally{LIVE.busy=false}
+  if(ch){LIVE.at=Date.now();if(!S.lineupSel&&!document.activeElement?.matches?.('input,select,textarea'))render()}}
+setInterval(livePoll,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)livePoll()});
+/* The round with live lines merged in where no official line exists yet (display only). */
+function liveRd(rd){if(!rd||!rd.lineups||rd.final||!S.espn||!Object.keys(LIVE.g).length)return rd;const n=rd.n;if(!n)return rd;
+  const st={...(rd.stats||{})},ts={...(rd.teams||{})},lv={};
+  for(const cid of Object.keys(rd.lineups)){const lu=luOf(rd,cid);if(!lu)continue;
+    for(const p of [...lu.starters,...lu.reserves]){if(lv[p]||hasLine(st[p]))continue;const pl=P()[p];if(!pl)continue;const g=liveG(pl.team,n);if(!g||g.state==='pre')continue;
+      lv[p]=g;const line=g.lines[p];if(g.state==='post')st[p]=line||{min:0,pts:0,reb:0,ast:0,stl:0,blk:0,to:0};else if(line&&line.min>0)st[p]=line}
+    for(const k of [lu.off,lu.def]){if(!k||lv['T:'+k])continue;const g=liveG(k,n);if(!g||g.state==='pre')continue;const o=ts[k]||{};if(o.pf!=null&&o.pf!=='')continue;
+      lv['T:'+k]=g;if(g.state==='post'){const opp=Object.keys(g.score).find(x=>x!==k);ts[k]={pf:g.score[k],pa:opp!=null?g.score[opp]:null}}}}
+  return Object.keys(lv).length?{...rd,stats:st,teams:ts,_live:lv}:rd}
+function liveFrac(g){if(!g||g.state!=='in')return g&&g.state==='post'?1:0;const m=/^(\d+):(\d+)/.exec(g.clock||'');const left=m?(+m[1]+ +m[2]/60):0;
+  if(g.period>2)return 1;return Math.max(0,Math.min(1,((Math.max(1,g.period)-1)*20+(20-left))/40))}
+/* Points so far plus what is still to come: projections for players and units not finished. */
+function liveProj(sc,rd,n){if(!sc)return 0;const lu=sc.lu;let t=0;const lv=rd._live||{};
+  for(const r of sc.rows){if(r.bench||r.out)continue;const pr=gp(r.pid,n)?.mean??pj(r.pid)?.fpg??0;const g=lv[r.pid];
+    if(r.pending)t+=g&&g.state==='in'?pr*(1-liveFrac(g)):pr;else if(g&&g.state==='in')t+=r.fp+pr*(1-liveFrac(g));else t+=r.fp}
+  const done=k=>{const o=(rd.teams||{})[k]||{};return o.pf!=null&&o.pf!==''};
+  if(lu.off)t+=done(lu.off)?sc.off:(gu('O',lu.off,n)?.mean??TPROJ[lu.off].ofp);
+  if(lu.def)t+=done(lu.def)?sc.def:(gu('D',lu.def,n)?.mean??TPROJ[lu.def].dfp);
+  return t}
+const liveOn=(rd,ids)=>!!(rd&&rd._live&&ids.some(k=>rd._live[k]));
+function liveNote(rd,key){const g=rd&&rd._live&&rd._live[key];if(!g)return '';
+  if(key.startsWith('T:')){const k=key.slice(2);const sc=Object.entries(g.score).map(([t,v])=>`${t} ${v}`).join(', ');return g.state==='post'?`<span class="slive done">Final</span> ${esc(sc)} (unofficial)`:`<span class="slive">LIVE</span> ${esc(g.detail)} · ${esc(sc)}`}
+  const ln=g.lines[key.replace(/^P:/,'')];const box=ln&&ln.min>0?` · ${ln.pts} pts, ${ln.reb} reb, ${ln.ast} ast`:'';
+  return g.state==='post'?`<span class="slive done">Final</span>${box} (unofficial)`:`<span class="slive">LIVE</span> ${esc(g.detail)}${ln&&ln.min>0?box:' · not in yet'}`}
 function scoreCoach(rd,cid){
   const lu=luOf(rd,cid);if(!lu)return null;
   const st=rd.stats||{},ts=rd.teams||{};
@@ -1429,7 +1478,7 @@ function slpTeam(cid,rn,R,rdSel){
   const rd=S.rounds['r'+rn];const locked=!!rd?.lineups?.[cid];const eff=effRound();
   const live=locked&&luLive(rd)&&Date.now()<lastTip(ROUNDS[rn-1]);
   const edit=canEditLineup(cid)&&(live||(!locked&&(eff==null||rn>=eff)));
-  const sc=locked?scoreCoach(rd,cid):null;
+  const lrd=locked?liveRd(rd):null;const sc=locked?scoreCoach(lrd,cid):null;
   const r=locked?luOf(rd,cid):rosterOf(cid);
   const lockedP=pid=>live&&pLocked(rd,cid,pid);const canOverride=S.admin&&myCid()!==cid;
   const lockNote=pid=>{if(!live||!pid)return '';if(lockedP(pid))return '<span class="slock">🔒 Locked</span>';const t=pTip(pid,rn);return isFinite(t)?`<span class="s2">locks ${new Date(t).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})}</span>`:''};
@@ -1437,17 +1486,17 @@ function slpTeam(cid,rn,R,rdSel){
   const sel=S.lineupSel;const mv=S.mv&&S.mv.c===cid&&S.mv.add?S.mv:null;const dropKind=mv?mv.add[0]:null;
   const rowFor=(pid,zone,i)=>{const k=pid?'P:'+pid:'';const isSel=sel&&sel.zone===zone&&sel.i===i;
     const re=edit&&!(lockedP(pid)&&!canOverride);
-    return slpRow({k,slot:zone==='r'?'BN':'',zone,i,edit:re,sel:isSel,target:re&&sel&&!isSel&&pid,note:lockNote(pid),proj:pid?(gp(pid,rn)?.mean??pj(pid)?.fpg):null,rng:pid?gp(pid,rn):null,pts:ptsOf(pid),
+    return slpRow({k,slot:zone==='r'?'BN':'',zone,i,edit:re,sel:isSel,target:re&&sel&&!isSel&&pid,note:[liveNote(lrd,pid),lockNote(pid)].filter(Boolean).join(' <span class="sdot">•</span> '),proj:pid?(gp(pid,rn)?.mean??pj(pid)?.fpg):null,rng:pid?gp(pid,rn):null,pts:ptsOf(pid),
       act:mv&&dropKind==='P'&&pid?'mvPickDrop':null,actLab:'Drop',actCls:'drop'})};
-  const unitRow=(t,k)=>slpRow({k:k?t+':'+k:'',slot:t==='O'?'OFF':'DEF',zone:'u',i:0,edit:false,proj:k?(gu(t,k,rn)?.mean??(t==='O'?TPROJ[k].ofp:TPROJ[k].dfp)):null,rng:k?gu(t,k,rn):null,
-    pts:sc&&k?(t==='O'?sc.off:sc.def):null,act:mv&&dropKind===t&&k?'mvPickDrop':null,actLab:'Drop',actCls:'drop'});
-  const projTot=lineupProj(r,rn);
+  const unitRow=(t,k)=>slpRow({k:k?t+':'+k:'',slot:t==='O'?'OFF':'DEF',zone:'u',i:0,edit:false,note:k?liveNote(lrd,'T:'+k):'',proj:k?(gu(t,k,rn)?.mean??(t==='O'?TPROJ[k].ofp:TPROJ[k].dfp)):null,rng:k?gu(t,k,rn):null,
+    pts:sc&&k&&(((lrd.teams||{})[k]||{}).pf??'')!==''?(t==='O'?sc.off:sc.def):null,act:mv&&dropKind===t&&k?'mvPickDrop':null,actLab:'Drop',actCls:'drop'});
+  const isLive=sc&&liveOn(lrd,[...r.starters,...r.reserves,'T:'+r.off,'T:'+r.def]);const projTot=isLive?liveProj(sc,lrd,rn):lineupProj(r,rn);
   const banner=mv?`<div class="sban"><span>Adding <strong>${esc(itemText(mv.add))}</strong>${mv.drop?`, dropping <strong>${esc(itemText(mv.drop))}</strong>`:'. Tap − next to who should be dropped.'}</span><span class="row" style="gap:6px">${mv.drop?`<button class="steal" data-act="move">${S.admin?'Approve':'Confirm move'}</button>`:''}<button class="sghost" data-act="mvCancel">Cancel</button></span></div>`:'';
   return `${banner}<div class="srow0"><div><div class="ssec">Starters</div><div class="s2">${live?`Round ${rn} is in progress. Each player locks when his game tips off. ${edit?'Swap any starter and bench player whose games have not started; changes here count for this round only.':''}`:edit?'Tap a position button, then tap another player to swap. Or drag a row.':locked?`Round ${rn} lineup is locked.`:'Read only.'}</div></div>${rdSel}</div>
    <div class="scols"><span></span><span></span><span></span><span>Proj</span><span>Pts</span>${mv?'<span></span>':''}</div>
    ${Array.from({length:5},(_,i)=>rowFor(r.starters[i]||'','s',i)).join('')}
    ${unitRow('O',r.off)}${unitRow('D',r.def)}
-   <div class="stot"><span>${R?`${fmtD(R.start)} to ${fmtD(R.end)}`:''}${live?' · players lock at their own tip':edit&&eff?` · roster set at first tip: ${fmtLock(ROUNDS[eff-1])}`:''}</span><span>Proj <strong>${projTot.toFixed(1)}</strong>${sc?` · Pts <strong>${r1(sc.total).toFixed(1)}</strong>`:''}</span></div>
+   <div class="stot"><span>${R?`${fmtD(R.start)} to ${fmtD(R.end)}`:''}${live?' · players lock at their own tip':edit&&eff?` · roster set at first tip: ${fmtLock(ROUNDS[eff-1])}`:''}</span><span>${isLive?`<span class="slive">LIVE</span> `:''}Proj <strong>${projTot.toFixed(1)}</strong>${sc?` · Pts <strong>${r1(sc.total).toFixed(1)}</strong>`:''}</span></div>${isLive?`<div class="s2" style="padding:4px 8px 0">Live from ESPN, updated ${new Date(LIVE.at||Date.now()).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}. Pts counts players once they check in and team offense and defense once their game is final; official box scores replace live numbers after each game.</div>`:''}
    <div class="ssec" style="margin-top:18px">Bench</div><div class="s2" style="margin-bottom:6px">The first bench player subs in for a starter who logs 0 minutes.</div>
    ${Array.from({length:2},(_,i)=>rowFor(r.reserves[i]||'','r',i)).join('')}`;
 }
@@ -1456,14 +1505,14 @@ function slpMatchup(cid,rn,R,rdSel){
   const head=`<div class="srow0"><div class="ssec">Matchup</div>${rdSel}</div>`;
   if(!pr)return head+`<div class="sempty">${kind==='break'?'Break round.':kind==='none'?'Season over.':kind==='po'?'Not in a playoff game this round.':'Bye this round.'}</div>`;
   const opp=pr[0]===cid?pr[1]:pr[0];if(!opp)return head+`<div class="sempty">Bye this round.</div>`;
-  const rd=S.rounds['r'+rn];
-  const side=x=>{const lu=luOf(rd,x)||rosterOf(x);const sc=rd?.lineups?.[x]?scoreCoach(rd,x):null;
-    const proj=lineupProj(lu,rn);
-    const cc=coachById(x);return {cc,lu,sc,proj}};
+  const rd=S.rounds['r'+rn];const lrd=liveRd(rd);
+  const side=x=>{const lu=luOf(rd,x)||rosterOf(x);const sc=rd?.lineups?.[x]?scoreCoach(lrd,x):null;
+    const live=sc&&liveOn(lrd,[...lu.starters,...lu.reserves,'T:'+lu.off,'T:'+lu.def]);const proj=live?liveProj(sc,lrd,rn):lineupProj(lu,rn);
+    const cc=coachById(x);return {cc,lu,sc,proj,live}};
   const A=side(cid),B=side(opp);const win=A.sc&&B.sc&&rd?.final?decide(A.sc,B.sc):0;
-  const box=(X,w)=>`<div class="smu${w?' won':''}"><span class="sava sm" style="background:hsl(${hueOf(X.cc.name+X.cc.team)} 55% 38%)">${initials(X.cc.team||X.cc.name)}</span><div class="shn"><div class="sht">${esc(X.cc.team||X.cc.name)}</div><div class="s2">${esc(X.cc.name)}</div></div><div class="smus"><div class="snumbig">${X.sc?r1(X.sc.total).toFixed(1):'—'}</div><div class="s2">Proj ${X.proj.toFixed(1)}</div></div></div>`;
-  const list=X=>X.lu.starters.map(p=>{const row=X.sc?.rows.find(y=>y.pid===p&&!y.out);const pl=P()[p];return `<div class="smi"><span>${pl?esc(pl.name):esc(p)} <span class="s2">${pl?pl.team:''}</span></span><span class="snum">${row&&!row.pending?row.fp.toFixed(1):(gp(p,rn)?.mean??pj(p)?.fpg??0).toFixed(1)}</span></div>`}).join('')+[['O',X.lu.off],['D',X.lu.def]].filter(x=>x[1]).map(([t,k])=>`<div class="smi"><span>${T[k].n} ${t==='O'?'OFF':'DEF'}</span><span class="snum">${X.sc?(t==='O'?X.sc.off:X.sc.def).toFixed(1):(t==='O'?TPROJ[k].ofp:TPROJ[k].dfp).toFixed(1)}</span></div>`).join('');
-  return head+`<div class="smug">${box(A,win>0)}<span class="svs">vs</span>${box(B,win<0)}</div><div class="smug2"><div>${list(A)}</div><div>${list(B)}</div></div><p class="s2" style="margin:8px 0 0">${A.sc?'Points so far from entered box scores.':'Projected points until the round is played.'} ${kind==='po'?'Playoff game.':''}</p>`;
+  const box=(X,w)=>`<div class="smu${w?' won':''}"><span class="sava sm" style="background:hsl(${hueOf(X.cc.name+X.cc.team)} 55% 38%)">${initials(X.cc.team||X.cc.name)}</span><div class="shn"><div class="sht">${esc(X.cc.team||X.cc.name)}</div><div class="s2">${esc(X.cc.name)}</div></div><div class="smus"><div class="snumbig">${X.sc?r1(X.sc.total).toFixed(1):'—'}</div><div class="s2">${X.live?'<span class="slive">LIVE</span> ':''}Proj ${X.proj.toFixed(1)}</div></div></div>`;
+  const list=X=>X.lu.starters.map(p=>{const row=X.sc?.rows.find(y=>y.pid===p&&!y.out);const pl=P()[p];const lg=lrd&&lrd._live&&lrd._live[p];return `<div class="smi"><span>${pl?esc(pl.name):esc(p)} <span class="s2">${pl?pl.team:''}</span>${lg?` <span class="slive${lg.state==='post'?' done':''}">${lg.state==='post'?'Final':'LIVE'}</span>`:''}</span><span class="snum">${row&&!row.pending?row.fp.toFixed(1):(gp(p,rn)?.mean??pj(p)?.fpg??0).toFixed(1)}</span></div>`}).join('')+[['O',X.lu.off],['D',X.lu.def]].filter(x=>x[1]).map(([t,k])=>`<div class="smi"><span>${T[k].n} ${t==='O'?'OFF':'DEF'}</span><span class="snum">${X.sc?(t==='O'?X.sc.off:X.sc.def).toFixed(1):(t==='O'?TPROJ[k].ofp:TPROJ[k].dfp).toFixed(1)}</span></div>`).join('');
+  return head+`<div class="smug">${box(A,win>0)}<span class="svs">vs</span>${box(B,win<0)}</div><div class="smug2"><div>${list(A)}</div><div>${list(B)}</div></div><p class="s2" style="margin:8px 0 0">${A.live||B.live?'Live from ESPN, updates about every minute. Proj adds what is still to come; official box scores replace live numbers after each game.':A.sc?'Points so far from entered box scores.':'Projected points until the round is played.'} ${kind==='po'?'Playoff game.':''}</p>`;
 }
 function slpLeague(cid){
   const st=ready()?standings():{rows:S.cfg.coaches.map(c=>({id:c.id,w:0,l:0,t:0,g:0,avg:0}))};
@@ -1540,9 +1589,10 @@ function vResults(){
   return dataNote()+head('Round Results','Box scores from official Big Ten game pages. A daily check fills them in automatically after games; the commissioner can override any value.')+sel+poNote+ppNote(rd)+autoNote+body;
 }
 function matchCard(rd,a,b,ed,rn){
+  if(!ed)rd=liveRd(rd);
   if(!a||!b){return `<div class="panel small muted">${esc(coachName(a||b))} has a bye.</div>`}
   const sa=scoreCoach(rd,a),sb=scoreCoach(rd,b);const d=decide(sa,sb);
-  const side=(cid,sc,cls,win)=>`<div class="side ${cls} ${win?'win':''}"><div class="cn">${esc(coachName(cid))}</div><div class="tiny muted">${esc(coachTeam(cid))}</div><div class="score" data-tot="${cid}">${sc?r1(sc.total).toFixed(1):'—'}</div>${win&&rd.final?'<span class="pill ok">Win</span>':''}</div>`;
+  const side=(cid,sc,cls,win)=>`<div class="side ${cls} ${win?'win':''}"><div class="cn">${esc(coachName(cid))}</div><div class="tiny muted">${esc(coachTeam(cid))}</div><div class="score" data-tot="${cid}">${sc?r1(sc.total).toFixed(1):'—'}</div>${win&&rd.final?'<span class="pill ok">Win</span>':''}${sc&&!rd.final&&liveOn(rd,[...sc.lu.starters,...sc.lu.reserves,'T:'+sc.lu.off,'T:'+sc.lu.def])?`<div class="tiny muted"><span class="slive">LIVE</span> Proj ${liveProj(sc,rd,rn).toFixed(1)}</div>`:''}</div>`;
   return `<div><div class="mu">${side(a,sa,'',d>0)}<div class="vs">vs</div>${side(b,sb,'r',d<0)}</div>
   <div class="grid g2 box">${[a,b].map(cid=>boxTable(rd,cid,ed,rn)).join('')}</div></div>`;
 }
@@ -1552,7 +1602,7 @@ function boxTable(rd,cid,ed,rn){
   const lu=sc.lu;
   const playerRow=(pid,role)=>{const p=pm[pid];const s=st[pid]||{};const row=sc.rows.find(x=>x.pid===pid&&(x.role===role||x.in));
     const cls=row?.out?'sub':row?.in?'in':'';const g=p?teamGameInRound(p.team,rn):null;
-    return `<tr class="${cls}"><td>${role}</td><td><div style="display:flex;gap:6px;align-items:center">${p?esc(p.name)+injTag(pid):esc(pid)} ${p?chip(p.team):''}${s.avg?' <span class="pill warn" title="Game postponed: season average per the rules">season avg</span>':rd.autoFilled?.[pid]?' <span class="pill" title="Filled automatically from the official box score">auto</span>':''}</div>${g?`<div class="tiny muted">${fmtD(g.date)} ${g.home===p.team?'vs '+g.away:'at '+g.home}</div>`:''}</td>
+    return `<tr class="${cls}"><td>${role}</td><td><div style="display:flex;gap:6px;align-items:center">${p?esc(p.name)+injTag(pid):esc(pid)} ${p?chip(p.team):''}${rd._live&&rd._live[pid]?' '+liveNote(rd,pid):s.avg?' <span class="pill warn" title="Game postponed: season average per the rules">season avg</span>':rd.autoFilled?.[pid]?' <span class="pill" title="Filled automatically from the official box score">auto</span>':''}</div>${g?`<div class="tiny muted">${fmtD(g.date)} ${g.home===p.team?'vs '+g.away:'at '+g.home}</div>`:''}</td>
     ${F.map(f=>`<td class="n">${ed?`<input class="st" inputmode="numeric" id="st-${rn}-${pid}-${f}" data-pid="${pid}" data-f="${f}" value="${esc(s[f]??'')}" aria-label="${f}">`:esc(s[f]??'')}</td>`).join('')}<td class="n" data-fp="${pid}"><strong>${hasLine(s)?r1(fpPlayer(s)).toFixed(1):''}</strong></td></tr>`};
   const teamRow=(k,which)=>{if(!k)return '';const ts=(rd.teams||{})[k]||{};const g=teamGameInRound(k,rn);const f=which==='O'?'pf':'pa';const pts=which==='O'?(ts.avg&&ts.ofp!=null?+ts.ofp:fpOff(ts.pf)):(ts.avg&&ts.dfp!=null?+ts.dfp:fpDef(ts.pa));
     return `<tr><td>${which==='O'?'OFF':'DEF'}</td><td><div style="display:flex;gap:6px;align-items:center">${esc(T[k].n)} ${chip(k)}${rd.autoFilled?.['T:'+k]?' <span class="pill" title="Filled automatically from the official box score">auto</span>':''}</div><div class="tiny muted">${fmtD(g.date)} ${g.home===k?'vs '+g.away:'at '+g.home} · ${which==='O'?'points scored':'points allowed'}</div></td><td colspan="7" class="n">${ed?`<input class="st" style="width:58px" inputmode="numeric" id="tm-${rn}-${cid}-${k}-${f}" data-team="${k}" data-f="${f}" value="${esc(ts[f]??'')}" aria-label="${which==='O'?'points scored':'points allowed'}">`:esc(ts[f]??'')}</td><td class="n" data-tfp="${k}-${f}"><strong>${ts[f]!=null&&ts[f]!==''?r1(pts).toFixed(1):''}</strong></td></tr>`};
@@ -1962,6 +2012,7 @@ setInterval(()=>{const el=document.getElementById('pickClock');if(!el)return;con
   db.doc('league/links').onSnapshot(s=>{LINKSRAW=s.exists?{...(s.data().map||{})}:{};computeLinks();refreshNames();loadNames();render()},()=>{});
   db.collection('coachlu').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=structuredClone(x.data()));S.coachlu=m;computeLinks();refreshNames();loadNames();render()},()=>{});
   db.doc('league/tips').onSnapshot(s=>{S.tips=s.exists?{...(s.data().times||{})}:{};render()},()=>{});
+  db.doc('league/espn').onSnapshot(s=>{S.espn=s.exists?s.data():null;setTimeout(livePoll,500)},()=>{});
   db.collection('players').onSnapshot(q=>{S.extra=q.docs.map(x=>({...x.data()}));done('players',q);render()},err('players'));
 })();
 </script>

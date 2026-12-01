@@ -29,6 +29,11 @@ while a round is in progress are saved as round lineup entries (`rh` in a coach'
 round doc for the commissioner); the update job rebuilds each round lineup and freezes players at their tips
 (`plock`, with `lu0` holding the lineup at the first tip).
 
+Live scoring (display only): each run also saves `league/espn` (league game to ESPN event id, ESPN player id to
+pool player, ESPN team id to team key). While league games are on, the page reads ESPN's live box scores about every
+minute and shows live points, LIVE tags and projected totals on the Roster Summary, Matchup and Round Results.
+Official box scores always replace live numbers, and standings never use them.
+
 `.github/workflows/lock-watch.yml` runs every hour at :47. For every game tip in the next 80 minutes it waits
 for the tip, then records the round's lineups (first tip) and freezes the players whose games just started,
 within seconds (`sync.py --lock-watch 80`), so a lineup change made after a tip can never count. The hourly
