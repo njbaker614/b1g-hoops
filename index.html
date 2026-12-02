@@ -955,10 +955,19 @@ const LIVE={g:{},busy:false,at:0};
 const liveNum=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
 function liveEv(k,n){const g=teamGameInRound(k,n);return g&&S.espn&&S.espn.ev?S.espn.ev[g.id]:null}
 const liveG=(k,n)=>{const ev=liveEv(k,n);return ev?LIVE.g[ev]||null:null};
-function liveWanted(){const m=S.espn&&S.espn.ev;if(!m)return [];const now=Date.now(),out=new Set();
+/* Games to read from ESPN: every minute from 5 minutes before tip while a game is on; after that, a finished game
+   whose official box score is not in yet is read once per page visit, so its unofficial final shows until the
+   official lines replace it. */
+function needsOfficial(rd,g){const tm=[g.home,g.away];
+  for(const cid of Object.keys(rd.lineups||{})){const lu=luOf(rd,cid);if(!lu)continue;
+    if([...lu.starters,...lu.reserves].some(p=>{const pl=P()[p];return pl&&tm.includes(pl.team)&&!hasLine((rd.stats||{})[p])}))return true;
+    if([lu.off,lu.def].some(k=>k&&tm.includes(k)&&!(((rd.teams||{})[k]||{}).pf!=null&&((rd.teams||{})[k]||{}).pf!=='')))return true}
+  return false}
+function liveWanted(){const m=S.espn&&S.espn.ev;if(!m)return [];const now=Date.now(),out=new Set();LIVE.tried=LIVE.tried||{};
   for(const R of ROUNDS){const rd=rdOf(R.n);if(!rd||!rd.lineups||rd.final)continue;
-    for(const e of R.entries){const g=e.game,ev=m[g.id];if(!ev)continue;const t=tipAt(g).ts;const lg=LIVE.g[ev];
-      if(t-5*6e4<=now&&now-t<6*36e5&&!(lg&&lg.state==='post'))out.add(ev)}}
+    for(const e of R.entries){const g=e.game,ev=m[g.id];if(!ev||out.has(ev))continue;const t=tipAt(g).ts;const lg=LIVE.g[ev];
+      if(t-5*6e4>now||(lg&&lg.state==='post'))continue;
+      if(now-t<6*36e5)out.add(ev);else if(!LIVE.tried[ev]&&needsOfficial(rd,g)){LIVE.tried[ev]=1;out.add(ev)}}}
   return [...out]}
 function liveParse(d){const c=d&&d.header&&d.header.competitions&&d.header.competitions[0];if(!c)return null;const stt=c.status||{},ty=stt.type||{};
   const tm=S.espn.team||{},ath=S.espn.ath||{},pm=P();const g={state:ty.state||'pre',detail:ty.shortDetail||ty.detail||'',period:+stt.period||0,clock:stt.displayClock||'',score:{},lines:{},at:Date.now()};
