@@ -979,7 +979,7 @@ function liveRd(rd){if(!rd||!rd.lineups||rd.final||!S.espn||!Object.keys(LIVE.g)
     for(const p of [...lu.starters,...lu.reserves]){if(lv[p]||hasLine(st[p]))continue;const pl=P()[p];if(!pl)continue;const g=liveG(pl.team,n);if(!g||g.state==='pre')continue;
       lv[p]=g;const line=g.lines[p];if(g.state==='post')st[p]=line||{min:0,pts:0,reb:0,ast:0,stl:0,blk:0,to:0};else if(line&&line.min>0)st[p]=line}
     for(const k of [lu.off,lu.def]){if(!k||lv['T:'+k])continue;const g=liveG(k,n);if(!g||g.state==='pre')continue;const o=ts[k]||{};if(o.pf!=null&&o.pf!=='')continue;
-      lv['T:'+k]=g;if(g.state==='post'){const opp=Object.keys(g.score).find(x=>x!==k);ts[k]={pf:g.score[k],pa:opp!=null?g.score[opp]:null}}}}
+      lv['T:'+k]=g;const opp=Object.keys(g.score).find(x=>x!==k);if(g.score[k]!=null)ts[k]={pf:g.score[k],pa:opp!=null?g.score[opp]:null,live:g.state!=='post'}}}
   return Object.keys(lv).length?{...rd,stats:st,teams:ts,_live:lv}:rd}
 function liveFrac(g){if(!g||g.state!=='in')return g&&g.state==='post'?1:0;const m=/^(\d+):(\d+)/.exec(g.clock||'');const left=m?(+m[1]+ +m[2]/60):0;
   if(g.period>2)return 1;return Math.max(0,Math.min(1,((Math.max(1,g.period)-1)*20+(20-left))/40))}
@@ -988,8 +988,11 @@ function liveProj(sc,rd,n){if(!sc)return 0;const lu=sc.lu;let t=0;const lv=rd._l
   for(const r of sc.rows){if(r.bench||r.out)continue;const pr=gp(r.pid,n)?.mean??pj(r.pid)?.fpg??0;const g=lv[r.pid];
     if(r.pending)t+=g&&g.state==='in'?pr*(1-liveFrac(g)):pr;else if(g&&g.state==='in')t+=r.fp+pr*(1-liveFrac(g));else t+=r.fp}
   const done=k=>{const o=(rd.teams||{})[k]||{};return o.pf!=null&&o.pf!==''};
-  if(lu.off)t+=done(lu.off)?sc.off:(gu('O',lu.off,n)?.mean??TPROJ[lu.off].ofp);
-  if(lu.def)t+=done(lu.def)?sc.def:(gu('D',lu.def,n)?.mean??TPROJ[lu.def].dfp);
+  const uproj=(t2,k)=>{const pr=gu(t2,k,n)?.mean??(t2==='O'?TPROJ[k].ofp:TPROJ[k].dfp);const g=lv['T:'+k];const o=(rd.teams||{})[k]||{};
+    if(!done(k))return pr;if(!(g&&g.state==='in'))return t2==='O'?sc.off:sc.def;const f=liveFrac(g);
+    return t2==='O'?offFP(+o.pf+(UNIT_MID+(pr-10)/UNIT_SLOPE)*(1-f)):defFP(+o.pa+(UNIT_MID-(pr-10)/UNIT_SLOPE)*(1-f))};
+  if(lu.off)t+=uproj('O',lu.off);
+  if(lu.def)t+=uproj('D',lu.def);
   return t}
 const liveOn=(rd,ids)=>!!(rd&&rd._live&&ids.some(k=>rd._live[k]));
 function liveNote(rd,key){const g=rd&&rd._live&&rd._live[key];if(!g)return '';
@@ -1502,7 +1505,7 @@ function slpTeam(cid,rn,R,rdSel){
    <div class="scols"><span></span><span></span><span></span><span>Proj</span><span>Pts</span>${mv?'<span></span>':''}</div>
    ${Array.from({length:5},(_,i)=>rowFor(r.starters[i]||'','s',i)).join('')}
    ${unitRow('O',r.off)}${unitRow('D',r.def)}
-   <div class="stot"><span>${R?`${fmtD(R.start)} to ${fmtD(R.end)}`:''}${live?' · players lock at their own tip':edit&&eff?` · roster set at first tip: ${fmtLock(ROUNDS[eff-1])}`:''}</span><span>${isLive?`<span class="slive">LIVE</span> `:''}Proj <strong>${projTot.toFixed(1)}</strong>${sc?` · Pts <strong>${r1(sc.total).toFixed(1)}</strong>`:''}</span></div>${isLive?`<div class="s2" style="padding:4px 8px 0">Live from ESPN, updated ${new Date(LIVE.at||Date.now()).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}. Pts counts players once they check in and team offense and defense once their game is final; official box scores replace live numbers after each game.</div>`:''}
+   <div class="stot"><span>${R?`${fmtD(R.start)} to ${fmtD(R.end)}`:''}${live?' · players lock at their own tip':edit&&eff?` · roster set at first tip: ${fmtLock(ROUNDS[eff-1])}`:''}</span><span>${isLive?`<span class="slive">LIVE</span> `:''}Proj <strong>${projTot.toFixed(1)}</strong>${sc?` · Pts <strong>${r1(sc.total).toFixed(1)}</strong>`:''}</span></div>${isLive?`<div class="s2" style="padding:4px 8px 0">Live from ESPN, updated ${new Date(LIVE.at||Date.now()).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}. Pts counts players once they check in, and team offense and defense from the tip as if the game ended now (offense starts low and defense high, and both settle as the game goes on); official box scores replace live numbers after each game.</div>`:''}
    <div class="ssec" style="margin-top:18px">Bench</div><div class="s2" style="margin-bottom:6px">The first bench player subs in for a starter who logs 0 minutes.</div>
    ${Array.from({length:2},(_,i)=>rowFor(r.reserves[i]||'','r',i)).join('')}`;
 }
