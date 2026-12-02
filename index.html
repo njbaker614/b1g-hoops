@@ -1646,7 +1646,7 @@ function standingsTable(st,limit){
 function vStandings(){
   if(!ready())return dataNote()+head('Standings','')+noCoaches();
   const st=standings();
-  return dataNote()+head('Standings',`${st.played} of ${st.reg} regular-season rounds final. Ranked by win percentage, then average points per round.`)+standingsTable(st);
+  return dataNote()+head('Standings',`${st.played} of ${st.reg} regular-season rounds final. Ranked by win-loss record. Ties are broken by total points scored, then head to head record between the tied teams, then fewest total points allowed, then a coin flip by the commissioner.`)+standingsTable(st);
 }
 
 function injuryPanel(){const ent=Object.entries(S.inj).filter(([k,x])=>INJL[x?.s]).sort((a,b)=>(P()[a[0]]?.team||'').localeCompare(P()[b[0]]?.team||''));
