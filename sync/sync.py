@@ -23,7 +23,7 @@ Lock watch (--lock-watch MINUTES, run by .github/workflows/lock-watch.yml): if a
 within MINUTES, waits until that tip, reloads the league and records the round's lineups right away,
 so the lock is saved within seconds of the tip instead of at the next hourly run.
 """
-import argparse, datetime as dt, io, json, os, re, sys, time, urllib.request
+import argparse, datetime as dt, io, json, os, re, sys, time, unicodedata, urllib.request
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -167,6 +167,53 @@ class Hub:
 
 
 # ---------------------------------------------------------------- computing
+ROSTER_URL = 'https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/teams/{}/roster'
+
+
+def pslug(name):
+    """Same as the page's slug(): player ids are slug(name) + '-' + team key."""
+    t = unicodedata.normalize('NFKD', name.lower())
+    t = re.sub(r'[^A-Za-z0-9_\s-]', '', t)
+    return re.sub(r'-+', '-', re.sub(r'[\s_]+', '-', t))
+
+
+def jersey_numbers(base, b1g, match):
+    """Jersey number for every pool player: ESPN team rosters first (current numbers, players who have not played),
+    then this season's box scores."""
+    ids = {p['id'] for p in base['players']}
+    out = {}
+    col = 'game_date' if 'game_date' in b1g.columns else 'game_id'
+    for aid, j in zip(b1g.sort_values(col)['athlete_id'].astype(str), b1g.sort_values(col)['athlete_jersey']):
+        pid = match.get(aid)
+        if pid and j is not None and str(j).strip() not in ('', 'nan', 'None'):
+            out[pid] = str(j).strip()
+    got = 0
+    for key, tid in ESPN.items():
+        try:
+            req = urllib.request.Request(ROSTER_URL.format(tid), headers={'User-Agent': 'Mozilla/5.0'})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                d = json.load(r)
+        except Exception:
+            continue
+        got += 1
+        items = []
+        for a in d.get('athletes') or []:
+            items.extend(a.get('items') or [] if isinstance(a, dict) and 'items' in a else [a])
+        for a in items:
+            j = str(a.get('jersey') or '').strip()
+            if not j:
+                continue
+            pid = match.get(str(a.get('id')))
+            if not pid:
+                c = pslug(a.get('displayName') or '') + '-' + key.lower()
+                pid = c if c in ids else None
+            if pid:
+                out[pid] = j
+    if got < len(ESPN):
+        log(f'Jersey numbers: read {got} of {len(ESPN)} ESPN team rosters (box scores fill the rest)')
+    return out
+
+
 def lock_rounds(hub, state, have, now_ms, writes):
     """Record the lineups of every round whose first tip has passed and that is not locked yet."""
     lk = hub.ev(JS_LOCKS, [have, now_ms])
@@ -723,7 +770,7 @@ def main():
             pid = match.get(aid)
             if pid:
                 ath[aid] = pid
-        espn = {'ev': ev, 'ath': ath, 'team': {str(v): k for k, v in ESPN.items()}}
+        espn = {'ev': ev, 'ath': ath, 'team': {str(v): k for k, v in ESPN.items()}, 'jersey': jersey_numbers(base, b1g, match)}
         cur_espn = state.get('league/espn') or {}
         if {k: cur_espn.get(k) for k in espn} != espn:
             writes.append(('league/espn', {**espn, 'updatedAt': iso}, False))
