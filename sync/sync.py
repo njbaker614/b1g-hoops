@@ -177,6 +177,8 @@ def lock_rounds(hub, state, have, now_ms, writes):
         if R['lineups'] and not cur.get('lineups'):
             doc = {'n': R['n'], 'lineups': R['lineups'], 'lu0': json.loads(json.dumps(R['lineups'])), 'plock': {},
                    'stats': cur.get('stats') or {}, 'teams': cur.get('teams') or {}, 'final': bool(cur.get('final')), 'lockedAt': now_ms}
+            if cur.get('edits'):  # commissioner fixes saved before the job recorded the lock
+                doc['edits'] = cur['edits']
             writes.append((path, doc, False))
             state[path] = doc
             locked.append(R['n'])
