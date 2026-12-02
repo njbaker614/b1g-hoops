@@ -1025,6 +1025,7 @@ function decide(a,b){ // returns 1 if a wins, -1 if b, 0 tie
 function standings(){
   const pl=plan(leagueSize());
   const tab=Object.fromEntries(S.cfg.coaches.map(c=>[c.id,{id:c.id,w:0,l:0,t:0,pf:0,g:0,pa:0}]));
+  const h2h={};const hr=(a,b)=>((h2h[a]=h2h[a]||{})[b]=h2h[a][b]||{w:0,l:0,t:0});
   let played=0;
   for(let n=1;n<=pl.reg;n++){
     const rd=S.rounds['r'+n];if(!rd?.final)continue;played++;
@@ -1032,11 +1033,20 @@ function standings(){
       if(!a||!b)continue;const sa=scoreCoach(rd,a),sb=scoreCoach(rd,b);if(!sa||!sb)continue;
       const d=decide(sa,sb);const A=tab[a],B=tab[b];if(!A||!B)continue;
       A.pf+=sa.total;B.pf+=sb.total;A.pa+=sb.total;B.pa+=sa.total;A.g++;B.g++;
-      if(d>0){A.w++;B.l++}else if(d<0){B.w++;A.l++}else{A.t++;B.t++}
+      if(d>0){A.w++;B.l++;hr(a,b).w++;hr(b,a).l++}else if(d<0){B.w++;A.l++;hr(b,a).w++;hr(a,b).l++}else{A.t++;B.t++;hr(a,b).t++;hr(b,a).t++}
     }
   }
-  const rows=Object.values(tab).map(r=>({...r,pct:r.g?(r.w+r.t/2)/r.g:0,avg:r.g?r.pf/r.g:0}));
-  rows.sort((x,y)=>y.pct-x.pct||y.avg-x.avg||coachName(x.id).localeCompare(coachName(y.id)));
+  /* Tiebreakers: record, total points scored, head to head among the tied teams, fewest points allowed, then a commissioner coin flip. */
+  const rows=Object.values(tab).map(r=>({...r,pct:r.g?(r.w+r.t/2)/r.g:0,avg:r.g?r.pf/r.g:0,coin:false}));
+  const key=r=>r.pct.toFixed(6)+'|'+r1(r.pf).toFixed(1);
+  rows.sort((x,y)=>y.pct-x.pct||r1(y.pf)-r1(x.pf)||coachName(x.id).localeCompare(coachName(y.id)));
+  for(let i=0;i<rows.length;){let j=i;while(j<rows.length&&key(rows[j])===key(rows[i]))j++;
+    if(j-i>1&&rows[i].g){const grp=rows.slice(i,j),ids=grp.map(r=>r.id);
+      for(const r of grp){let w=0,l=0,t=0;for(const o of ids){if(o===r.id)continue;const x=(h2h[r.id]||{})[o];if(x){w+=x.w;l+=x.l;t+=x.t}}r.h2h=w+l+t?(w+t/2)/(w+l+t):0}
+      grp.sort((x,y)=>y.h2h-x.h2h||r1(x.pa)-r1(y.pa)||coachName(x.id).localeCompare(coachName(y.id)));
+      for(let k=0;k<grp.length;k++){const a=grp[k],b=grp[k+1],c=grp[k-1];const same=(u,v)=>v&&u.h2h===v.h2h&&r1(u.pa)===r1(v.pa);if(same(a,b)||same(a,c))a.coin=true}
+      rows.splice(i,j-i,...grp)}
+    i=j}
   return {rows,played,reg:pl.reg};
 }
 function seedOrder(size){let o=[1];while(o.length<size){const m=o.length*2+1;o=o.flatMap(s=>[s,m-s])}return o}
@@ -1140,7 +1150,7 @@ function vHome(){
     <li>Round 1 starts <strong>${fmtDW(ROUNDS[0].start)}</strong>. Each round pairs two coaches, and the higher fantasy total for the round wins.</li>
     <li>A round is each Big Ten team's next conference game. Round 1 is every team's first league game, Round 2 every team's second, and so on through Round 20. Because teams play on different days, rounds overlap: Round 1 runs ${fmtD(ROUNDS[0].start)} – ${fmtD(ROUNDS[0].end)} while Round 2 runs ${fmtD(ROUNDS[1].start)} – ${fmtD(ROUNDS[1].end)}.</li>
     <li>On the <a href="#rounds">Round Schedule</a>, a team's players and units score only in the game where that team's name is bold. A team can appear twice in a round's date window, but only its bold game counts.</li>
-    <li>Standings go by win-loss record. Ties in record are broken by average points scored.</li>
+    <li>Standings go by win-loss record. Ties in record are broken by total points scored, then head to head record between the tied teams (combined record if three or more are tied), then fewest total points allowed, then a coin flip by the commissioner.</li>
     <li><strong>Joining the league:</strong> sign in with Google or any email, then open the commissioner's invite link or enter the league password. Type your team name and coach name and tap Join the league. Only league members can see coaches, rosters, the draft and results.</li>
     <li><strong>Team and coach names</strong> can be changed any time on the Roster Summary with Edit my names. The commissioner can rename any team.</li>
    </ol></section>
@@ -1630,8 +1640,8 @@ function boxTable(rd,cid,ed,rn){
 }
 function standingsTable(st,limit){
   const pl=plan(leagueSize());const rows=limit?st.rows.slice(0,limit):st.rows;
-  return `<div class="tw"><table><thead><tr><th class="n">#</th><th>Coach</th><th class="n">W</th><th class="n">L</th>${st.rows.some(r=>r.t)?'<th class="n">T</th>':''}<th class="n">Pct</th><th class="n">Avg pts</th><th class="n">Total pts</th><th>Playoffs</th></tr></thead><tbody>
-  ${rows.map((r,i)=>`<tr><td class="n">${i+1}</td><td><strong>${esc(coachName(r.id))}</strong> <span class="small muted">${esc(coachTeam(r.id))}</span></td><td class="n">${r.w}</td><td class="n">${r.l}</td>${st.rows.some(x=>x.t)?`<td class="n">${r.t}</td>`:''}<td class="n">${r.g?r.pct.toFixed(3).replace(/^0/,''):'—'}</td><td class="n">${r.g?r.avg.toFixed(1):'—'}</td><td class="n">${r1(r.pf).toFixed(1)}</td><td>${i<pl.q?`<span class="pill ${st.played>=pl.reg?'ok':'acc'}">${st.played>=pl.reg?'Seed '+(i+1):'In'}</span>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="tw"><table><thead><tr><th class="n">#</th><th>Coach</th><th class="n">W</th><th class="n">L</th>${st.rows.some(r=>r.t)?'<th class="n">T</th>':''}<th class="n">Pct</th><th class="n">Total pts</th><th class="n">Pts allowed</th><th>Playoffs</th></tr></thead><tbody>
+  ${rows.map((r,i)=>`<tr><td class="n">${i+1}</td><td><strong>${esc(coachName(r.id))}</strong> <span class="small muted">${esc(coachTeam(r.id))}</span></td><td class="n">${r.w}</td><td class="n">${r.l}</td>${st.rows.some(x=>x.t)?`<td class="n">${r.t}</td>`:''}<td class="n">${r.g?r.pct.toFixed(3).replace(/^0/,''):'—'}</td><td class="n">${r1(r.pf).toFixed(1)}</td><td class="n">${r.g?r1(r.pa).toFixed(1):'—'}</td><td>${r.coin?'<span class="pill warn" title="Tied on record, total points, head to head and points allowed: the commissioner decides by coin flip">coin flip</span> ':''}${i<pl.q?`<span class="pill ${st.played>=pl.reg?'ok':'acc'}">${st.played>=pl.reg?'Seed '+(i+1):'In'}</span>`:''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function vStandings(){
   if(!ready())return dataNote()+head('Standings','')+noCoaches();
