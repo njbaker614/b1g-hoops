@@ -1056,7 +1056,11 @@ function standings(){
       for(let k=0;k<grp.length;k++){const a=grp[k],b=grp[k+1],c=grp[k-1];const same=(u,v)=>v&&u.h2h===v.h2h&&r1(u.pa)===r1(v.pa);if(same(a,b)||same(a,c))a.coin=true}
       rows.splice(i,j-i,...grp)}
     i=j}
-  return {rows,played,reg:pl.reg};
+  /* Before any round is final: alphabetical by coach until Round 1 has official points, then by Round 1 points so far. */
+  let early=false;
+  if(!played){const rd=rdOf(1);if(rd&&rd.lineups){const pts={};for(const r of rows){const sc=scoreCoach(rd,r.id);pts[r.id]=sc?sc.total:0}
+    if(rows.some(r=>pts[r.id])){early=true;rows.forEach(r=>r.sofar=pts[r.id]);rows.sort((x,y)=>r1(y.sofar)-r1(x.sofar)||coachName(x.id).localeCompare(coachName(y.id)))}}}
+  return {rows,played,reg:pl.reg,early};
 }
 function seedOrder(size){let o=[1];while(o.length<size){const m=o.length*2+1;o=o.flatMap(s=>[s,m-s])}return o}
 function scoreSpan(from,to,cid){ // playoff matchup spanning several rounds: totals add up
@@ -1652,13 +1656,13 @@ function boxTable(rd,cid,ed,rn){
 }
 function standingsTable(st,limit){
   const pl=plan(leagueSize());const rows=limit?st.rows.slice(0,limit):st.rows;
-  return `<div class="tw"><table><thead><tr><th class="n">#</th><th>Coach</th><th class="n">W</th><th class="n">L</th>${st.rows.some(r=>r.t)?'<th class="n">T</th>':''}<th class="n">Pct</th><th class="n">Total pts</th><th class="n">Pts allowed</th><th>Playoffs</th></tr></thead><tbody>
-  ${rows.map((r,i)=>`<tr><td class="n">${i+1}</td><td><strong>${esc(coachName(r.id))}</strong> <span class="small muted">${esc(coachTeam(r.id))}</span></td><td class="n">${r.w}</td><td class="n">${r.l}</td>${st.rows.some(x=>x.t)?`<td class="n">${r.t}</td>`:''}<td class="n">${r.g?r.pct.toFixed(3).replace(/^0/,''):'—'}</td><td class="n">${r1(r.pf).toFixed(1)}</td><td class="n">${r.g?r1(r.pa).toFixed(1):'—'}</td><td>${r.coin?'<span class="pill warn" title="Tied on record, total points, head to head and points allowed: the commissioner decides by coin flip">coin flip</span> ':''}${i<pl.q?`<span class="pill ${st.played>=pl.reg?'ok':'acc'}">${st.played>=pl.reg?'Seed '+(i+1):'In'}</span>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="tw"><table><thead><tr><th class="n">#</th><th>Coach</th><th class="n">W</th><th class="n">L</th>${st.rows.some(r=>r.t)?'<th class="n">T</th>':''}<th class="n">Pct</th><th class="n">${st.early?'Round 1 pts':'Total pts'}</th><th class="n">Pts allowed</th><th>Playoffs</th></tr></thead><tbody>
+  ${rows.map((r,i)=>`<tr><td class="n">${i+1}</td><td><strong>${esc(coachName(r.id))}</strong> <span class="small muted">${esc(coachTeam(r.id))}</span></td><td class="n">${r.w}</td><td class="n">${r.l}</td>${st.rows.some(x=>x.t)?`<td class="n">${r.t}</td>`:''}<td class="n">${r.g?r.pct.toFixed(3).replace(/^0/,''):'—'}</td><td class="n">${r1(st.early?r.sofar:r.pf).toFixed(1)}</td><td class="n">${r.g?r1(r.pa).toFixed(1):'—'}</td><td>${r.coin?'<span class="pill warn" title="Tied on record, total points, head to head and points allowed: the commissioner decides by coin flip">coin flip</span> ':''}${i<pl.q?`<span class="pill ${st.played>=pl.reg?'ok':'acc'}">${st.played>=pl.reg?'Seed '+(i+1):'In'}</span>`:''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function vStandings(){
   if(!ready())return dataNote()+head('Standings','')+noCoaches();
   const st=standings();
-  return dataNote()+head('Standings',`${st.played} of ${st.reg} regular-season rounds final. Ranked by win-loss record. Ties are broken by total points scored, then head to head record between the tied teams, then fewest total points allowed, then a coin flip by the commissioner.`)+standingsTable(st);
+  return dataNote()+head('Standings',`${st.played} of ${st.reg} regular-season rounds final. ${st.early?'Round 1 is in progress, so teams are ordered by Round 1 points so far from official box scores; the win-loss order starts once Round 1 is final. ':!st.played?'Listed alphabetically by coach until Round 1 scores come in. ':''}Ranked by win-loss record. Ties are broken by total points scored, then head to head record between the tied teams, then fewest total points allowed, then a coin flip by the commissioner.`)+standingsTable(st);
 }
 
 function injuryPanel(){const ent=Object.entries(S.inj).filter(([k,x])=>INJL[x?.s]).sort((a,b)=>(P()[a[0]]?.team||'').localeCompare(P()[b[0]]?.team||''));
