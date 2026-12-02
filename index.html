@@ -997,7 +997,7 @@ function liveProj(sc,rd,n){if(!sc)return 0;const lu=sc.lu;let t=0;const lv=rd._l
 const liveOn=(rd,ids)=>!!(rd&&rd._live&&ids.some(k=>rd._live[k]));
 function liveNote(rd,key){const g=rd&&rd._live&&rd._live[key];if(!g)return '';
   if(key.startsWith('T:')){const k=key.slice(2);const sc=Object.entries(g.score).map(([t,v])=>`${t} ${v}`).join(', ');return g.state==='post'?`<span class="slive done">Final</span> ${esc(sc)} (unofficial)`:`<span class="slive">LIVE</span> ${esc(g.detail)} · ${esc(sc)}`}
-  const ln=g.lines[key.replace(/^P:/,'')];const box=ln&&ln.min>0?` · ${ln.pts} pts, ${ln.reb} reb, ${ln.ast} ast`:'';
+  const ln=g.lines[key.replace(/^P:/,'')];const box=ln&&ln.min>0?` · ${ln.pts} pts, ${ln.reb} reb, ${ln.ast} ast, ${ln.stl} stl, ${ln.blk} blk, ${ln.to} to`:'';
   return g.state==='post'?`<span class="slive done">Final</span>${box} (unofficial)`:`<span class="slive">LIVE</span> ${esc(g.detail)}${ln&&ln.min>0?box:' · not in yet'}`}
 function scoreCoach(rd,cid){
   const lu=luOf(rd,cid);if(!lu)return null;
