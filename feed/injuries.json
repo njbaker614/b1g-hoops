@@ -1,21 +1,24 @@
 {
- "asOf": "Nov 27, 2026",
- "updatedAt": "2026-11-27T12:46:39Z",
+ "asOf": "Dec 3, 2026",
+ "updatedAt": "2026-12-03T23:40:49Z",
  "players": {
   "andrew-mckeever-iowa": {
-   "s": "Q",
-   "note": "Undisclosed injury listed Nov 23, uncertain to play.",
-   "src": "Covers, Sports Reference box scores"
-  },
-  "coen-carr-msu": {
    "s": "D",
-   "note": "Knee injury reported Nov 20, uncertain to play; missed the Nov 21 game vs Detroit Mercy.",
-   "src": "Covers, Sports Reference box scores"
+   "note": "Undisclosed injury listed Nov 23; has not played since Nov 20 and no return date reported.",
+   "src": "Covers (Nov 23), box scores",
+   "ts": 1796341249101
   },
   "david-mirkovic-ill": {
+   "s": "Q",
+   "note": "Foot surgery recovery plus a Nov 1 appendectomy; out of his walking boot and hoping to return Dec 4 vs UConn.",
+   "src": "Heavy.com, box scores",
+   "ts": 1796341249101
+  },
+  "diego-garavaglia-rut": {
    "s": "D",
-   "note": "Foot surgery recovery plus a Nov 1 appendectomy; has not played and has no return date.",
-   "src": "Covers, box scores"
+   "note": "Missed the Dec 1 game after playing Nov 24; no reason reported.",
+   "src": "Box scores",
+   "ts": 1796341249101
   },
   "eric-reibe-usc": {
    "s": "O",
@@ -27,20 +30,22 @@
    "note": "Foot injury, Covers says he will miss the rest of the season (newly listed; he played through Nov 20).",
    "src": "Covers, Sports Reference box scores"
   },
+  "jackson-ball-wis": {
+   "s": "O",
+   "note": "Knee injury suffered Nov 25 vs Northeastern, out for the rest of the season.",
+   "src": "Yahoo Sports/Badgers Wire",
+   "ts": 1796341249101
+  },
   "jake-davis-ill": {
    "s": "O",
    "note": "Separated shoulder, out indefinitely.",
    "src": "Covers"
   },
-  "jaylen-petty-ucla": {
+  "jasper-johnson-ore": {
    "s": "D",
-   "note": "Lower body injury reported Nov 21; missed the Nov 22 game vs Delaware and is still listed as uncertain to play.",
-   "src": "Covers, Sports Reference box scores"
-  },
-  "jordan-scott-msu": {
-   "s": "D",
-   "note": "Shoulder injury reported Nov 20, uncertain to play; missed the Nov 21 game vs Detroit Mercy.",
-   "src": "Covers, Sports Reference box scores"
+   "note": "Wrist injury, sat out the Dec 1 game at UCLA with no return timeline.",
+   "src": "News reports, box scores",
+   "ts": 1796341249101
   },
   "luke-mceldon-nu": {
    "s": "O",
@@ -52,20 +57,34 @@
    "note": "Knee injury, ruled out since Nov 2 with no return timeline; has not played this season.",
    "src": "Covers, box scores"
   },
-  "roberts-blums-psu": {
-   "s": "O",
-   "note": "Broken finger, expected to miss a few weeks.",
-   "src": "Covers"
-  },
   "ryan-soulis-nu": {
    "s": "O",
    "note": "Foot, will miss an extended period.",
    "src": "Covers"
   },
+  "taylor-bol-bowen-ore": {
+   "s": "D",
+   "note": "Upper body injury, sat out the Dec 1 game at UCLA with no return timeline.",
+   "src": "News reports, box scores",
+   "ts": 1796341249101
+  },
   "tyrone-riley-iv-ore": {
    "s": "O",
-   "note": "Left hand, to be reevaluated about 4 weeks after Nov 5.",
-   "src": "Covers"
+   "note": "Left hand, was to be reevaluated about 4 weeks after Nov 5 and has not returned.",
+   "src": "Covers",
+   "ts": 1796341249101
+  },
+  "victory-onuetu-wis": {
+   "s": "D",
+   "note": "Missed the Dec 1 game vs Northwestern after playing Nov 25; no reason reported.",
+   "src": "Box scores",
+   "ts": 1796341249101
+  },
+  "wei-lin-ore": {
+   "s": "D",
+   "note": "Knee soreness, has missed the Nov 27 and Dec 1 games.",
+   "src": "News reports, box scores",
+   "ts": 1796341249101
   },
   "wesley-yates-iii-uw": {
    "s": "D",
