@@ -35,7 +35,7 @@ HOOPR = 'https://raw.githubusercontent.com/sportsdataverse/hoopR-mbb-data/main/m
 ESPN = {'ILL': 356, 'IND': 84, 'IOWA': 2294, 'MD': 120, 'MICH': 130, 'MSU': 127, 'MINN': 135, 'NEB': 158, 'NU': 77,
         'OSU': 194, 'ORE': 2483, 'PSU': 213, 'PUR': 2509, 'RUT': 164, 'UCLA': 26, 'USC': 30, 'UW': 264, 'WIS': 275}
 ID2K = {v: k for k, v in ESPN.items()}
-UNIT_SLOPE = 1.0  # team unit fantasy points per real point (1 = league member's proposal, 0.5 = middle option); keep in step with index.html
+UNIT_SLOPE = 0.5  # team unit fantasy points per real point (1 = league member's proposal, 0.5 = middle option); keep in step with index.html
 SUFFIX = re.compile(r'-(jr|sr|ii|iii|iv)$')
 # Same player, different spelling (team, ESPN name slug without suffix) -> pool name slug without suffix
 ALIASES = {('OSU', 'john-mobley'): 'juni-mobley', ('MD', 'mike-mcnair'): 'michael-mcnair', ('MICH', 'marcus-moller'): 'marcus-mller'}

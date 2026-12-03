@@ -690,7 +690,7 @@ function gp(pid,rn){const p=P()[pid];const x=pj(pid);if(!p||!x||!rn)return null;
   const mean=Math.max(0,x.fpg*(MODEL.REL[opp]||1)*(home?MODEL.HA.H:MODEL.HA.A)/((MODEL.HA.H+MODEL.HA.A)/2));const sd=interp(MODEL.SD,mean)*(MODEL.VOL[pid]||1);
   return {mean:+mean.toFixed(1),lo:Math.max(0,Math.round(mean+MODEL.ZLO*sd)),hi:Math.round(mean+MODEL.ZHI*sd),opp,home,date:g.date,rn}}
 const ncdf=z=>{const t=1/(1+0.2316419*Math.abs(z)),d=0.3989423*Math.exp(-z*z/2);const p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p};
-const UNIT_MID=74,UNIT_SLOPE=1,offFP=pf=>10+UNIT_SLOPE*(pf-UNIT_MID),defFP=pa=>10-UNIT_SLOPE*(pa-UNIT_MID); // team units: 10 at 74 points, UNIT_SLOPE per point above or below, no floor or ceiling (1 = league member's proposal, 0.5 = middle option)
+const UNIT_MID=74,UNIT_SLOPE=0.5,offFP=pf=>10+UNIT_SLOPE*(pf-UNIT_MID),defFP=pa=>10-UNIT_SLOPE*(pa-UNIT_MID); // team units: 10 at 74 points, UNIT_SLOPE per point above or below, no floor or ceiling (1 = league member's proposal, 0.5 = middle option)
 const slopeTxt=()=>UNIT_SLOPE===1?'1':String(UNIT_SLOPE),fpTxt=v=>(v<0?'−'+Math.abs(v):String(v));
 for(const k in TPROJ){TPROJ[k].ofp=+offFP(TPROJ[k].pf).toFixed(1);TPROJ[k].dfp=+defFP(TPROJ[k].pa).toFixed(1)}
 const relin=ts=>{const o={};for(const k in ts){const c=ts[k];o[k]={...c,ofp:c.pf!=null?+offFP(+c.pf).toFixed(1):c.ofp,dfp:c.pa!=null?+defFP(+c.pa).toFixed(1):c.dfp,
