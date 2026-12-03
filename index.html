@@ -1056,10 +1056,9 @@ function standings(){
       for(let k=0;k<grp.length;k++){const a=grp[k],b=grp[k+1],c=grp[k-1];const same=(u,v)=>v&&u.h2h===v.h2h&&r1(u.pa)===r1(v.pa);if(same(a,b)||same(a,c))a.coin=true}
       rows.splice(i,j-i,...grp)}
     i=j}
-  /* Before any round is final: alphabetical by coach until Round 1 has official points, then by Round 1 points so far. */
-  let early=false;
-  if(!played){const rd=rdOf(1);if(rd&&rd.lineups){const pts={};for(const r of rows){const sc=scoreCoach(rd,r.id);pts[r.id]=sc?sc.total:0}
-    if(rows.some(r=>pts[r.id])){early=true;rows.forEach(r=>r.sofar=pts[r.id]);rows.sort((x,y)=>r1(y.sofar)-r1(x.sofar)||coachName(x.id).localeCompare(coachName(y.id)))}}}
+  /* Before any round is final: alphabetical by coach until Round 1 is final. */
+  const early=false;
+  if(!played)rows.sort((x,y)=>coachName(x.id).localeCompare(coachName(y.id)));
   return {rows,played,reg:pl.reg,early};
 }
 function seedOrder(size){let o=[1];while(o.length<size){const m=o.length*2+1;o=o.flatMap(s=>[s,m-s])}return o}
@@ -1662,7 +1661,7 @@ function standingsTable(st,limit){
 function vStandings(){
   if(!ready())return dataNote()+head('Standings','')+noCoaches();
   const st=standings();
-  return dataNote()+head('Standings',`${st.played} of ${st.reg} regular-season rounds final. ${st.early?'Round 1 is in progress, so teams are ordered by Round 1 points so far from official box scores; the win-loss order starts once Round 1 is final. ':!st.played?'Listed alphabetically by coach until Round 1 scores come in. ':''}Ranked by win-loss record. Ties are broken by total points scored, then head to head record between the tied teams, then fewest total points allowed, then a coin flip by the commissioner.`)+standingsTable(st);
+  return dataNote()+head('Standings',`${st.played} of ${st.reg} regular-season rounds final. ${!st.played?'Listed alphabetically by coach until Round 1 is final. ':''}Ranked by win-loss record. Ties are broken by total points scored, then head to head record between the tied teams, then fewest total points allowed, then a coin flip by the commissioner.`)+standingsTable(st);
 }
 
 function injuryPanel(){const ent=Object.entries(S.inj).filter(([k,x])=>INJL[x?.s]).sort((a,b)=>(P()[a[0]]?.team||'').localeCompare(P()[b[0]]?.team||''));
