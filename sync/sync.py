@@ -613,6 +613,34 @@ def build_gamelog(box, sched, match, base, old):
     return gl
 
 
+def build_teamlog(sched, old):
+    """Team log file for the Team Log page: every completed game for each Big Ten school. Keeps the seasons
+    the schedule does not cover as they are and rebuilds the ones it does (this season on a normal run).
+    Row: [season, date, opponent (league key or school name), H/A/N, points for, points against,
+    Big Ten opponent, overtime periods]."""
+    seasons = {int(x) for x in pd.to_numeric(sched['season'], errors='coerce').dropna().unique()}
+    tl = {k: [r for r in v if r[0] not in seasons] for k, v in old.items() if not k.startswith('_')}
+    s = sched.drop_duplicates('game_id')
+    s = s[s['status_type_completed'].fillna(False).astype(bool) & s['status_type_detail'].astype(str).str.startswith('Final')]
+    s = s[s['home_id'].isin(ID2K.keys()) | s['away_id'].isin(ID2K.keys())]
+    for _, g in s.iterrows():
+        det = str(g['status_type_detail'])
+        ot = 0 if '/' not in det else int(re.sub(r'\D', '', det.split('/')[1]) or 1)
+        hs, as_ = int(num0(g['home_score'])), int(num0(g['away_score']))
+        hk, ak = ID2K.get(int(g['home_id'])), ID2K.get(int(g['away_id'])) if pd.notna(g['away_id']) else None
+        neutral = bool(g['neutral_site'])
+        for me, opp_k, opp_loc, home, pf, pa in [(hk, ak, g['away_location'], True, hs, as_), (ak, hk, g['home_location'], False, as_, hs)]:
+            if not me:
+                continue
+            tl.setdefault(me, []).append([int(g['season']), str(g['ymd']), opp_k or str(opp_loc), 'N' if neutral else ('H' if home else 'A'),
+                                          pf, pa, int(bool(opp_k)), ot])
+    for k in tl:
+        tl[k].sort(key=lambda r: (r[0], r[1]))
+    last = max((r[1] for v in tl.values() for r in v), default='')
+    tl['_meta'] = {'asOf': mdY(dt.datetime.strptime(last, '%Y-%m-%d')) if last else ''}
+    return tl
+
+
 # ---------------------------------------------------------------- injuries (Covers)
 COVERS_URL = 'https://www.covers.com/sport/basketball/ncaab/injuries'
 COVERS_TEAMS = {'illinois-fighting-illini': 'ILL', 'indiana-hoosiers': 'IND', 'iowa-hawkeyes': 'IOWA', 'maryland-terrapins': 'MD',
@@ -888,6 +916,18 @@ def main():
                 with open(gl_path, 'w') as f:
                     json.dump(gl, f, separators=(',', ':'), ensure_ascii=False)
                 log(f"Game log updated: {n27} games this season, through {gl['_meta']['asOf']}")
+
+    tl_path = os.path.join(ROOT, 'teamlog.json')
+    if os.path.isfile(tl_path):
+        old = json.load(open(tl_path))
+        tl = build_teamlog(sched, old)
+        if tl != old:
+            if a.dry_run or db is None:
+                log(f"[dry run] team log through {tl['_meta']['asOf']}")
+            else:
+                with open(tl_path, 'w') as f:
+                    json.dump(tl, f, separators=(',', ':'), ensure_ascii=False)
+                log(f"Team log updated through {tl['_meta']['asOf']}")
 
     # write
     if not writes:
