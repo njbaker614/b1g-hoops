@@ -1114,14 +1114,14 @@ function effRound(){const {next}=roundStatus();return next?next.n:null}
 /* ===================== Views ===================== */
 const NAV=[
  [null,[['home','Home & Rules']]],
- ['Draft',[['draft-board','Draft Board'],['player-pool','Player Pool'],['team-pool','Team Pool'],['game-log','Game Log'],['team-log','Team Log']]],
+ ['Draft',[['draft-board','Draft Board'],['player-pool','Player Pool'],['team-pool','Team Pool']]],
  ['Schedule',[['matchups','Head to Head'],['rounds','Round Schedule'],['bracket','Playoff Bracket']]],
  ['Rosters',[['rosters','Roster Summary'],['roster-changes','Roster Changes']]],
  ['Results',[['round-results','Round Results'],['standings','Standings']]],
  [null,[['commissioner','Commissioner']]],
 ];
 function renderNav(){
-  const cur=(location.hash||'#home').slice(1);
+  const cur0=(location.hash||'#home').slice(1);const cur={'game-log':'player-pool','team-log':'team-pool'}[cur0]||cur0; // logs open from the pools, so the pool stays highlighted
   document.getElementById('nav').innerHTML=NAV.map(([g,items])=>`<div class="navgrp">${g?`<span class="lbl">${g}</span>`:''}${items.map(([h,l])=>`<a href="#${h}"${cur===h?' aria-current="page"':''}>${l}</a>`).join('')}</div>`).join('');
 }
 function dataNote(){
@@ -1369,7 +1369,7 @@ const SEAS={2025:'2024-25',2026:'2025-26',2027:'2026-27'};
 function vGameLog(){
   const all=allPlayers().filter(p=>pj(p.id)).sort((a,b)=>pj(b.id).fpg-pj(a.id).fpg);const pid=S.glP&&P()[S.glP]?S.glP:all[0]?.id;const p=P()[pid];const x=pj(pid);
   const pick=`<div class="row" style="margin-bottom:12px;gap:8px;flex-wrap:wrap"><select id="glsel" style="min-width:260px">${all.map(q=>`<option value="${q.id}"${q.id===pid?' selected':''}>${esc(q.name)}${injOf(q.id)?' ['+injOf(q.id).s+']':''} (${q.team}) ${pj(q.id).fpg.toFixed(1)}</option>`).join('')}</select><span class="tiny muted">Tip: click any player name in the Player Pool or on a Roster Summary to open his log.</span></div>`;
-  const GLF={rosters:'Roster Summary','player-pool':'Player Pool'};const back=S.glFrom&&GLF[S.glFrom]?`<div class="glback"><button class="pri" data-act="glBack">← Back to ${GLF[S.glFrom]}</button><button class="ghost" data-act="glBack" aria-label="Close player" title="Close">✕</button></div>`:'';
+  const GLF={rosters:'Roster Summary','player-pool':'Player Pool'};const back=`<div class="glback"><button class="pri" data-act="glBack">← Back to ${GLF[S.glFrom]||'Player Pool'}</button><button class="ghost" data-act="glBack" aria-label="Close player" title="Close">✕</button></div>`;
   const intro=back+head('Game Log','Every game box score from the last two seasons plus this season, scored with league rules, and a projection for each of his 20 Big Ten games.');
   if(!p)return dataNote()+intro+pick;
   const up=Array.from({length:20},(_,i)=>gp(pid,i+1)).filter(Boolean);
@@ -1393,7 +1393,7 @@ let TL=null,TLERR=null;function loadTL(){if(TL||TLERR)return;TLERR=false;fetch('
 function vTeamLog(){
   const all=[...TEAMS].sort((a,b)=>a.n.localeCompare(b.n));const k=S.tlK&&T[S.tlK]?S.tlK:all[0].k;const t=T[k];const tp=TPROJ[k];const own=ownerMap();
   const pick=`<div class="row" style="margin-bottom:12px;gap:8px;flex-wrap:wrap"><select id="tlsel" style="min-width:260px">${all.map(q=>`<option value="${q.k}"${q.k===k?' selected':''}>${esc(q.n)} (OFF ${TPROJ[q.k].ofp.toFixed(1)}, DEF ${TPROJ[q.k].dfp.toFixed(1)})</option>`).join('')}</select><span class="tiny muted">Tip: click any team name in the Team Pool or on a Roster Summary to open its log.</span></div>`;
-  const TLF={rosters:'Roster Summary','team-pool':'Team Pool'};const back=S.tlFrom&&TLF[S.tlFrom]?`<div class="glback"><button class="pri" data-act="tlBack">← Back to ${TLF[S.tlFrom]}</button><button class="ghost" data-act="tlBack" aria-label="Close team" title="Close">✕</button></div>`:'';
+  const TLF={rosters:'Roster Summary','team-pool':'Team Pool'};const back=`<div class="glback"><button class="pri" data-act="tlBack">← Back to ${TLF[S.tlFrom]||'Team Pool'}</button><button class="ghost" data-act="tlBack" aria-label="Close team" title="Close">✕</button></div>`;
   const intro=back+head('Team Log','Every game from the last two seasons plus this season, scored as a team offense and a team defense with league rules, and a projection for each of its 20 Big Ten games.');
   const fp1=v=>`${v<0?'−':''}${Math.abs(v).toFixed(1)}`;
   const up=Array.from({length:20},(_,i)=>[gu('O',k,i+1),gu('D',k,i+1)]).filter(x=>x[0]&&x[1]);
@@ -1812,7 +1812,7 @@ window.addEventListener('hashchange',()=>{S.confirm=null;if(location.hash!=='#ga
 
 /* ===================== Actions ===================== */
 const V=document.getElementById('view');
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.glFrom&&location.hash==='#game-log')document.querySelector('[data-act=glBack]')?.click();if(e.key==='Escape'&&S.tlFrom&&location.hash==='#team-log')document.querySelector('[data-act=tlBack]')?.click()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&location.hash==='#game-log')document.querySelector('[data-act=glBack]')?.click();if(e.key==='Escape'&&location.hash==='#team-log')document.querySelector('[data-act=tlBack]')?.click()});
 function uid(){return 'c'+Math.random().toString(36).slice(2,8)}
 async function saveCfg(patch,msg){const next={...S.cfg,coaches:RAWCOACHES,...patch};await write(()=>db.doc('league/config').set(next),msg)}
 let USER=null;async function loadNames(){if(!USER)return;const ids=[...new Set([...Object.values(S.links),...Object.keys(S.coachlu),S.me])].filter(x=>x&&!(x in S.names));if(!ids.length)return;try{const ps=await USER.profiles(ids);for(const id of ids)S.names[id]=ps?.[id]?.name||'';refreshNames();render()}catch(e){}}
@@ -1825,7 +1825,7 @@ V.addEventListener('click',async e=>{
   if(a==='glog'){S.glP=b.dataset.p;S.glFrom=b.dataset.from||null;if(location.hash==='#game-log')render();return}
   if(a==='tlog'){S.tlK=b.dataset.t;S.tlFrom=b.dataset.from||null;if(location.hash==='#team-log')render();return}
   if(a==='tlBack'){const f=S.tlFrom||'team-pool';S.tlFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash='#'+f;return}
-  if(a==='glBack'){const f=S.glFrom||'rosters';S.glFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash='#'+f;return}
+  if(a==='glBack'){const f=S.glFrom||'player-pool';S.glFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash='#'+f;return}
   if(a==='joinLeague'){if(!db||!S.me)return;if((S.draft.picks||[]).length){toast('The draft has started, so new coaches cannot join.');return}const t=document.getElementById('joinTeam').value.trim().slice(0,40),n=document.getElementById('joinName').value.trim().slice(0,40);if(!t){toast('Give your team a name.');return}
     const size=leagueSize()||EXPECTED;if(size&&S.cfg.coaches.length>=size){toast('The league is full.');render();return}const prev=S.coachlu[S.me]||{};const doc={...prev,join:true,cid:'j_'+S.me,name:n,team:t,claimedAt:Date.now(),hist:[]};S.coachlu={...S.coachlu,[S.me]:doc};refreshNames();S.rosterView=doc.cid;render();await write(()=>db.doc('coachlu/'+S.me).set(doc),`Welcome, ${t} joined the league`);return}
   if(a==='invCopyLink'||a==='invCopyMsg'){const t=a==='invCopyLink'?inviteLink():inviteMsg();
