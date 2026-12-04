@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 3, 2026",
- "updatedAt": "2026-12-03T23:40:49Z",
+ "asOf": "Dec 4, 2026",
+ "updatedAt": "2026-12-04T00:44:09Z",
  "players": {
   "andrew-mckeever-iowa": {
    "s": "D",
@@ -47,6 +47,12 @@
    "src": "News reports, box scores",
    "ts": 1796341249101
   },
+  "lathan-sommerville-uw": {
+   "s": "D",
+   "note": "Has missed the Nov 25 and Nov 29 games after playing Nov 24; no reason reported.",
+   "src": "Box scores",
+   "ts": 1796345049179
+  },
   "luke-mceldon-nu": {
    "s": "O",
    "note": "Personal matter, out indefinitely.",
@@ -57,10 +63,22 @@
    "note": "Knee injury, ruled out since Nov 2 with no return timeline; has not played this season.",
    "src": "Covers, box scores"
   },
+  "roddy-gayle-jr-mich": {
+   "s": "D",
+   "note": "Has missed the Nov 27 and Dec 1 games after playing Nov 26; no reason reported.",
+   "src": "Box scores",
+   "ts": 1796345049179
+  },
   "ryan-soulis-nu": {
    "s": "O",
    "note": "Foot, will miss an extended period.",
    "src": "Covers"
+  },
+  "sergej-macura-ucla": {
+   "s": "D",
+   "note": "Has missed four straight games since playing Nov 18; no reason reported.",
+   "src": "Box scores",
+   "ts": 1796345049179
   },
   "taylor-bol-bowen-ore": {
    "s": "D",
@@ -88,8 +106,9 @@
   },
   "wesley-yates-iii-uw": {
    "s": "D",
-   "note": "Missed the Nov 23 and Nov 24 games after playing Nov 19; no reason reported.",
-   "src": "Sports Reference box scores"
+   "note": "Has missed four straight games since playing Nov 19; no reason reported.",
+   "src": "Box scores",
+   "ts": 1796345049179
   }
  }
 }
