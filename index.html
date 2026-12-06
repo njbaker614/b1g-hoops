@@ -137,6 +137,7 @@ label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--in
 .sbt{font-weight:700;font-size:20px}.sbs{color:var(--s-ink2);font-weight:600;font-size:15px}
 .sin{background:var(--s-in);border:1px solid var(--s-line);border-radius:16px;padding:16px}
 .stabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:14px;scrollbar-width:none}
+@media (max-width:620px){.stabs{gap:6px;overflow:visible}.stabs .stab{flex:1 1 0;min-width:0;padding:8px 6px;font-size:13px;letter-spacing:.02em;line-height:1.15;text-align:center}}
 .stab{flex:none;border:0;border-radius:10px;background:var(--tab);color:var(--s-teal);font-weight:600;font-size:13px;letter-spacing:.04em;text-transform:uppercase;padding:10px 16px;cursor:pointer}
 .stab.on{background:var(--s-teal);color:var(--s-teal-ink)}
 .stab:focus-visible,.slp button:focus-visible,.slp select:focus-visible,.slp input:focus-visible{outline:2px solid var(--s-teal);outline-offset:2px}
@@ -1483,7 +1484,7 @@ function vBracket(){
   <div class="col"><div class="eyebrow">Champion</div><div class="bm"><div class="${b.champ?'w':''}"><span>${b.champ?esc(coachName(b.champ)):'<span class="muted">To be decided</span>'}</span></div></div></div></div></div>`;
 }
 
-/* Roster Summary: dark app style team view (Team, Matchup, League, Players tabs) */
+/* Roster Summary: dark app style team view (Team, Matchup, Available Players tabs) */
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
 const hueOf=s=>{let h=0;for(const ch of String(s))h=(h*31+ch.charCodeAt(0))%360;return h};
 const posCls=pos=>pos==='G'?'pg':pos==='F'?'pf':pos==='C'?'pc':'pu';
@@ -1519,7 +1520,7 @@ function vRosters(){
   if(!['matchup','team','players'].includes(S.slp.tab))S.slp.tab='team';
   const cid=S.rosterView,c=coachById(cid),tab=S.slp.tab,rn=S.slp.rd,R=ROUNDS[rn-1];
   const hue=hueOf(c.name+c.team);
-  const tabsDef=[['matchup','Matchup','⚔'],['team','Team','◉'],['players','Players','☰']]; // League tab removed: Standings (Results) covers it
+  const tabsDef=[['team','Team','◉'],['matchup','Matchup','⚔'],['players','Available Players','☰']]; // League tab removed: Standings (Results) covers it
   const header=`<div class="sbar"><span class="slg">${initials(S.cfg.name)}</span><span class="sbt">${esc(S.cfg.name)}</span><span class="sbs">2026–27 · ${leagueSize()||cs.length} team · Big Ten</span></div>`;
   const tabs=`<div class="stabs" role="tablist">${tabsDef.map(([k,l,ic])=>`<button role="tab" aria-selected="${tab===k}" class="stab${tab===k?' on':''}" data-act="slpTab" data-t="${k}"><span aria-hidden="true">${ic}</span> ${l}</button>`).join('')}</div>`;
   const rdSel=`<div class="srd"><button data-act="slpRd" data-d="-1" ${rn<=1?'disabled':''} aria-label="Previous round">‹</button><span>Rd. ${rn}</span><button data-act="slpRd" data-d="1" ${rn>=NROUNDS?'disabled':''} aria-label="Next round">›</button></div>`;
