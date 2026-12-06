@@ -1115,7 +1115,7 @@ function effRound(){const {next}=roundStatus();return next?next.n:null}
 const NAV=[
  [null,[['home','Home & Rules']]],
  ['Draft',[['draft-board','Draft Board'],['player-pool','Player Pool'],['team-pool','Team Pool']]],
- ['Schedule',[['matchups','Head to Head'],['rounds','Round Schedule'],['bracket','Playoff Bracket']]],
+ ['Schedule',[['matchup','Matchup'],['matchups','Head to Head'],['rounds','Round Schedule'],['bracket','Playoff Bracket']]],
  ['Rosters',[['rosters','Roster Summary'],['roster-changes','Roster Changes']]],
  ['Results',[['round-results','Round Results'],['standings','Standings']]],
  [null,[['commissioner','Commissioner']]],
@@ -1563,7 +1563,7 @@ function slpTeam(cid,rn,R,rdSel){
 /* Matchup lists: a player or unit without points yet shows why, with his projection in parentheses. */
 const muWait=(notStarted,lg,proj)=>`<span class="s2">${notStarted?'Not started':lg&&lg.state==='in'?'Not in yet':'Waiting for box score'}</span> (${(+proj).toFixed(1)})`;
 function slpMatchup(cid,rn,R,rdSel){
-  const kind=roundKind(rn);const pairs=pairsFor(rn)||[];const pr=pairs.find(p=>p.includes(cid));
+  const kind=roundKind(rn);const pairs=pairsFor(rn)||[];const pr=cid?pairs.find(p=>p.includes(cid)):null;
   const head=`<div class="srow0"><div class="ssec">Matchup</div>${rdSel}</div>`;
   const rd=rdOf(rn);const lrd=liveRd(rd);
   const side=x=>{const lu=luOf(rd,x)||rosterOf(x);const sc=rd?.lineups?.[x]?scoreCoach(lrd,x):null;
@@ -1574,14 +1574,22 @@ function slpMatchup(cid,rn,R,rdSel){
   const game=(a,b,full)=>{const A=side(a),B=side(b);const win=A.sc&&B.sc&&rd?.final?decide(A.sc,B.sc):0;
     return {live:A.live||B.live,html:`<div class="smug">${box(A,win>0)}<span class="svs">vs</span>${box(B,win<0)}</div>${full?`<div class="smug2"><div>${list(A)}</div><div>${list(B)}</div></div>`:''}`}};
   let mine='',live=false;
-  if(!pr)mine=`<div class="sempty">${kind==='break'?'Break round.':kind==='none'?'Season over.':kind==='po'?'Not in a playoff game this round.':'Bye this round.'}</div>`;
+  if(!cid)mine=pairs.some(p=>p[0]||p[1])?'':`<div class="sempty">${kind==='break'?'Break round.':kind==='none'?'Season over.':kind==='po'?'Playoff matchups are set once the earlier rounds are final.':'No games this round.'}</div>`;
+  else if(!pr)mine=`<div class="sempty">${kind==='break'?'Break round.':kind==='none'?'Season over.':kind==='po'?'Not in a playoff game this round.':'Bye this round.'}</div>`;
   else{const opp=pr[0]===cid?pr[1]:pr[0];if(!opp)mine=`<div class="sempty">Bye this round.</div>`;else{const g=game(cid,opp,true);mine=g.html;live=g.live}}
   const open=S.slp.muOpen||{};
   const others=pairs.filter(p=>p!==pr).map(p=>{const [a,b]=p;if(!a||!b){const x=a||b;return x?`<div class="s2" style="padding:8px 4px">${esc(coachTeam(x)||coachName(x))} has a bye.</div>`:''}
     const k=a+'|'+b,g=game(a,b,!!open[k]);live=live||g.live;
     return `<div class="smother${open[k]?' on':''}">${g.html}<button class="smtog" data-act="muOpen" data-k="${esc(k)}" aria-expanded="${!!open[k]}">${open[k]?'Hide lineups':'Show lineups'}</button></div>`}).join('');
   return head+mine+`<p class="s2" style="margin:8px 0 0">${live?'Live from ESPN, updates about every minute. Proj adds what is still to come; official box scores replace live numbers after each game.':rd?.lineups?'Points so far from entered box scores.':'Projected points until the round is played.'} ${kind==='po'?'Playoff game.':''}</p>`
-    +(others?`<div class="ssec" style="margin-top:20px">Around the league</div><div class="s2" style="margin-bottom:6px">Every other Round ${rn} matchup. Tap Show lineups to see a game's players.</div>${others}`:'');
+    +(others?`<div class="ssec" style="margin-top:${cid?20:4}px">${cid?'Around the league':'All matchups'}</div><div class="s2" style="margin-bottom:6px">${cid?'Every other':'Every'} Round ${rn} matchup. Tap Show lineups to see a game's players.</div>${others}`:'');
+}
+function vMatchupPage(){
+  const cs=S.cfg.coaches;if(!cs.length)return dataNote()+head('Matchup','')+noCoaches();
+  S.slp=S.slp||{tab:'team',rd:null,f:'P',q:''};if(!S.muRd||S.muRdAuto){S.muRd=liveRound()?.n||effRound()||NROUNDS;S.muRdAuto=true}
+  const rn=S.muRd,R=ROUNDS[rn-1];const m=myCid();const cid=m&&cs.some(c=>c.id===m)?m:null;
+  const rdSel=`<div class="srd"><button data-act="muRd" data-d="-1" ${rn<=1?'disabled':''} aria-label="Previous round">‹</button><span>Rd. ${rn}</span><button data-act="muRd" data-d="1" ${rn>=NROUNDS?'disabled':''} aria-label="Next round">›</button></div>`;
+  return dataNote()+`<h2 class="vt">Matchup</h2><p class="vsub">${cid?'Your matchup first, then every other game this round.':'Every game this round.'} Live points while games are on; use the arrows to change rounds.</p><div class="slp"><div class="sin">${slpMatchup(cid,rn,R,rdSel)}</div></div>`;
 }
 function slpLeague(cid){
   const st=ready()?standings():{rows:S.cfg.coaches.map(c=>({id:c.id,w:0,l:0,t:0,g:0,avg:0}))};
@@ -1796,7 +1804,7 @@ function seasonPanel(){
    <p class="small" style="margin:10px 0 0">${formatSummary(pl,n)}</p>
    <p class="tiny muted" style="margin:6px 0 0">${q===8?'An':'A'} ${q} team bracket${byes?` with ${byes} bye${byes>1?'s':''}`:''} takes ${pr} round${pr>1?'s':''}, one round per matchup. ${so.gap?`Every other round: an off round comes before each playoff round, so the regular season and each playoff round are final before the next playoff lineup is due.`:`Back to back: playoffs start the round right after the regular season, and playoff rounds overlap like regular rounds.`} ${gapOK(n)?'':`Every other round needs the season to end by Round ${PO_END[1]}, which a ${pr} round bracket cannot do. `}${regChoices(n,so.gap).length<3?`Only ${regChoices(n,so.gap).join(' or ')} regular season rounds keep the finish between Round ${PO_END[0]} and ${PO_END[1]}.`:''}</p></div>`;
 }
-const VIEWS={'game-log':vGameLog,'team-log':vTeamLog,'home':vHome,'draft-board':vDraftBoard,'player-pool':vPlayerPool,'team-pool':vTeamPool,'matchups':vMatchups,'rounds':vRounds,'bracket':vBracket,'rosters':vRosters,'roster-changes':vChanges,'round-results':vResults,'standings':vStandings,'commissioner':vCommish};
+const VIEWS={'game-log':vGameLog,'team-log':vTeamLog,'home':vHome,'draft-board':vDraftBoard,'player-pool':vPlayerPool,'team-pool':vTeamPool,'matchup':vMatchupPage,'matchups':vMatchups,'rounds':vRounds,'bracket':vBracket,'rosters':vRosters,'roster-changes':vChanges,'round-results':vResults,'standings':vStandings,'commissioner':vCommish};
 function previewBar(){const c=coachById(S.preview);return `<div class="notice" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:var(--accent)"><span><strong>Previewing as ${esc(c?.team||'')} · ${esc(c?.name||'')}.</strong> This is what that coach sees. Changes you make here are not saved.</span><button data-act="previewExit">Exit preview</button></div>`}
 function startPreview(cid){S.preview=cid;S.prevArr=null;S.admin=false;S.lineupSel=null;S.rosterView=cid;S.slp=null;const w=document.getElementById('who');if(w)w.textContent='Previewing as coach';location.hash='#rosters';render()}
 function endPreview(){S.preview=null;S.prevArr=null;S.admin=S.realAdmin;S.lineupSel=null;const w=document.getElementById('who');if(w)w.textContent=S.admin?'Commissioner view':'';location.hash='#commissioner';render()}
@@ -1854,7 +1862,7 @@ V.addEventListener('click',async e=>{
   if(a==='claimNo'){await write(()=>db.doc('coachlu/'+b.dataset.u).delete(),'Request declined');return}
   if(a==='claimUnlink'){const cid=b.dataset.c,u=S.links[cid];const raw={...LINKSRAW};delete raw[cid];await write(async()=>{await db.doc('league/links').set({map:raw});if(u&&S.coachlu[u]?.cid===cid&&u!==S.me)await db.doc('coachlu/'+u).delete()},'Coach unlinked');return}
   if(a==='sort'){const st=SORT[b.dataset.t];if(st.k===b.dataset.k)st.d=st.d==='asc'?'desc':'asc';else{st.k=b.dataset.k;st.d=b.dataset.def}render();return}
-  if(!db&&!['cancel','slpTab','slpRd','slpTeamGo','slpF','cancelTips'].includes(a))return;
+  if(!db&&!['cancel','slpTab','slpRd','muRd','muOpen','slpTeamGo','slpF','cancelTips'].includes(a))return;
   if(a==='addCoach'){if(!leagueSize()){toast('Set the league size first.');return}if(S.cfg.coaches.length>=leagueSize()){toast(`All ${leagueSize()} spots are filled.`);return}const n=document.getElementById('ncName').value.trim();
     const c={id:uid(),name:n,team:document.getElementById('ncTeam').value.trim()};await saveCfg({coaches:[...RAWCOACHES,c],order:[...coachOrder(),c.id]},`Added ${n||'a coach'}`)}
   if(a==='rmCoach'){const id=b.dataset.c;if(id.startsWith('j_')){const u=id.slice(2);await write(async()=>{await db.doc('coachlu/'+u).delete();await saveCfg({order:coachOrder().filter(x=>x!==id)})},'Coach removed');return}await saveCfg({coaches:RAWCOACHES.filter(c=>c.id!==id),order:coachOrder().filter(x=>x!==id)},'Coach removed')}
@@ -1891,6 +1899,7 @@ V.addEventListener('click',async e=>{
     await saveCfg({postponed:m},was?'Postponed mark removed':`${g?T[g.away].n+' at '+T[g.home].n:'Game'} marked postponed. The site will score it by the postponed games rule.`);return}
   if(a==='saveTips'){const times={...(S.tips||{})};let bad=0;V.querySelectorAll('input[data-tip]').forEach(i=>{const v=i.value.trim().toUpperCase().replace(/\s+/g,' ');if(!v){delete times[i.dataset.tip];return}const m=v.match(/^(\d{1,2})(?::(\d{2}))?\s*([AP])\.?M\.?$/);if(!m){bad++;return}times[i.dataset.tip]=`${+m[1]}:${m[2]||'00'} ${m[3]}M`});if(bad){toast(`${bad} time${bad>1?'s':''} not saved. Use a format like 7:00 PM.`);return}S.editTips=null;await write(()=>db.doc('league/tips').set({times}),'Tip times saved');return}
   if(a==='slpTab'){S.slp.tab=b.dataset.t;S.lineupSel=null;render();return}
+  if(a==='muRd'){S.muRd=Math.min(NROUNDS,Math.max(1,S.muRd+ +b.dataset.d));S.muRdAuto=false;render();return}
   if(a==='slpRd'){S.slp.rd=Math.min(NROUNDS,Math.max(1,S.slp.rd+ +b.dataset.d));S.slp.rdAuto=false;S.lineupSel=null;render();return}
   if(a==='slpTeamGo'){S.rosterView=b.dataset.c;S.slp.tab='team';S.lineupSel=null;S.mv=null;render();return}
   if(a==='slpF'){S.slp.f=b.dataset.f;render();return}
