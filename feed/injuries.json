@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 5, 2026",
- "updatedAt": "2026-12-05T11:37:28Z",
+ "asOf": "Dec 6, 2026",
+ "updatedAt": "2026-12-06T11:37:16Z",
  "players": {
   "andrew-mckeever-iowa": {
    "s": "D",
@@ -64,9 +64,9 @@
   },
   "sergej-macura-ucla": {
    "s": "D",
-   "note": "Has missed four straight games since playing Nov 18; no reason reported.",
-   "src": "Box scores",
-   "ts": 1796345049179
+   "note": "Illness kept him out of recent games including the Nov 27 Georgetown game; no return date reported.",
+   "src": "Daily Bruin, box scores",
+   "ts": 1796557036988
   },
   "taylor-bol-bowen-ore": {
    "s": "O",
@@ -97,6 +97,12 @@
    "note": "Has missed four straight games since playing Nov 19; no reason reported.",
    "src": "Box scores",
    "ts": 1796345049179
+  },
+  "jacob-lanier-neb": {
+   "s": "O",
+   "note": "Sprained right MCL suffered Nov 25 vs Southern, expected out six to eight weeks.",
+   "src": "Huskers.com, WOWT",
+   "ts": 1796557036988
   }
  }
 }
