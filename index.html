@@ -155,6 +155,9 @@ label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--in
 .srd button{background:none;border:0;color:var(--s-ink);font-size:20px;line-height:1;padding:2px 6px;cursor:pointer}.srd button:disabled{opacity:.3}
 .scols,.srow{display:grid;grid-template-columns:44px 36px minmax(0,1fr) 62px 52px auto;gap:10px;align-items:center}
 .scols.c4,.srow.c4{grid-template-columns:44px 36px minmax(0,1fr) 62px 52px 52px auto}.scols.c4 span:nth-child(6){text-align:right}
+.srow.fa{grid-template-columns:36px 44px 36px minmax(0,1fr) 64px 64px}.srow.fa.mv,.scols.fa.mv{grid-template-columns:30px 36px 44px 36px minmax(0,1fr) 64px 64px}.scols.fa{grid-template-columns:36px 44px 36px minmax(0,1fr) 64px 64px}
+.srk{text-align:left;font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:12px;color:var(--s-ink2)}
+.ssort{background:none;border:0;padding:0;color:inherit;font:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer;text-align:right;width:100%;white-space:nowrap}.ssort.on{color:var(--s-ink)}.scols.fa .ssort[data-s=rk]{text-align:left}
 .scols{color:var(--s-ink2);font-size:11px;font-weight:600;text-transform:uppercase;padding:6px 8px}.scols span:nth-child(4),.scols span:nth-child(5){text-align:right}
 .srng{display:block;font-size:10px;font-weight:400;opacity:.6;white-space:nowrap;margin-top:1px}
 .gl-h{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.gl-h .big{font-size:28px;font-weight:700}
@@ -185,7 +188,7 @@ button.spos{cursor:pointer}
 .smu{display:flex;align-items:center;gap:10px;background:var(--s-card);border-radius:12px;padding:12px;min-width:0}.smu.won{box-shadow:inset 0 0 0 2px var(--s-teal)}
 .smus{text-align:right}.snumbig{font-family:var(--f-mono);font-size:22px;font-weight:600}.svs{color:var(--s-ink2);font-weight:700;text-transform:uppercase;font-size:12px}
 .smother{border-top:1px solid var(--s-line);padding-top:8px;margin-top:8px}.smother .smug{margin:4px 0 6px}.smtog{display:block;margin:2px 0 4px auto;background:none;border:0;color:var(--accent);font-size:12.5px;font-weight:600;cursor:pointer;padding:6px 4px}.smug2{display:grid;grid-template-columns:1fr 1fr;gap:14px}.smi{display:flex;justify-content:space-between;gap:8px;padding:7px 4px;border-top:1px solid var(--s-line);font-size:13px}
-@media (max-width:620px){.slp{padding:8px;border-radius:14px}.sin{padding:10px}.shead .ssel{order:3;flex:1 1 100%}.sbs{flex-basis:100%}.scols,.srow{grid-template-columns:36px 30px minmax(0,1fr) 40px 38px auto;gap:6px}.scols.c4,.srow.c4{grid-template-columns:32px 28px minmax(0,1fr) 36px 36px 30px auto;gap:5px}.spos{width:34px}.sav{width:30px;height:30px;font-size:11px}.sn{font-size:13px}.smug{grid-template-columns:1fr}.svs{text-align:center}.smug2{grid-template-columns:1fr}.sbt{font-size:17px}}
+@media (max-width:620px){.slp{padding:8px;border-radius:14px}.sin{padding:10px}.shead .ssel{order:3;flex:1 1 100%}.sbs{flex-basis:100%}.scols,.srow{grid-template-columns:36px 30px minmax(0,1fr) 40px 38px auto;gap:6px}.scols.c4,.srow.c4{grid-template-columns:32px 28px minmax(0,1fr) 36px 36px 30px auto;gap:5px}.srow.fa,.scols.fa{grid-template-columns:24px 34px minmax(0,1fr) 42px 42px;gap:6px}.srow.fa.mv,.scols.fa.mv{grid-template-columns:30px 24px 34px minmax(0,1fr) 40px 40px;gap:6px}.srow.fa .sav,.scols.fa .hav{display:none}.spos{width:34px}.sav{width:30px;height:30px;font-size:11px}.sn{font-size:13px}.smug{grid-template-columns:1fr}.svs{text-align:center}.smug2{grid-template-columns:1fr}.sbt{font-size:17px}}
 @media (prefers-reduced-motion:reduce){.spos.tgt{animation:none}}
 .spos.sm{width:32px;height:24px;font-size:11px;display:inline-grid}
 .sin{border-radius:6px}
@@ -1603,17 +1606,30 @@ function curFPG(k){const [t,v]=k.split(':');if(!curReady(t))return null;
   if(!CURC||CURSRC[0]!==GL||CURSRC[1]!==TL){CURC={};CURSRC=[GL,TL]}if(k in CURC)return CURC[k];
   const rows=t==='P'?(GL[v]||[]).filter(g=>g[0]===2027).map(g=>g[14]):((TL&&TL[v])||[]).filter(g=>g[0]===2027).map(g=>t==='O'?offFP(g[4]):defFP(g[5]));
   return CURC[k]=rows.length?{fpg:rows.reduce((a,b)=>a+b,0)/rows.length,gp:rows.length}:null}
+function slpFaRow(k,o){ // free agent row: [+] rank pos avatar name Proj Cur
+  const [t,v]=k.split(':');const eff=S.slp.rd;let name,meta,av,team,pos;
+  if(t==='P'){const p=P()[v];team=p?.team;pos=p?.pos||'';name=p?`<a href="#game-log" class="snlink" data-act="glog" data-p="${esc(v)}" data-from="rosters">${esc(p.name)}</a>`+injTag(v):esc(v);meta=p?`${p.pos} · ${p.team}`:'';av=`<span class="sav" style="background:${T[team]?.c||'#555'}">${initials(p?.name)}</span>`}
+  else{team=v;name=`<a href="#team-log" class="snlink" data-act="tlog" data-t="${esc(v)}" data-from="rosters">${esc(T[v].n)} ${t==='O'?'Offense':'Defense'}</a>`;meta=`${t==='O'?'OFF':'DEF'} · ${v}`;av=`<span class="sav sq" style="background:${T[v].c}">${v.slice(0,3)}</span>`}
+  const g=team?teamGameInRound(team,eff):null;const gtxt=g?`${fmtD(g.date)} ${g.home===team?'vs '+g.away:'@ '+g.home}`:'';
+  const add=o.mv?`<button class="sact add" data-act="mvPickAdd" data-k="${esc(k)}" aria-label="Add"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="10" height="2" rx="1" fill="currentColor"/><rect x="5" y="1" width="2" height="10" rx="1" fill="currentColor"/></svg></button>`:'';
+  return `<div class="srow fa${o.mv?' mv':''}">${add}<span class="srk">${o.rk??'—'}</span><span class="spos ${t==='P'?posCls(pos):'pu'}">${t==='O'?'OFF':t==='D'?'DEF':pos}</span>${av}
+    <span class="snm"><span class="sn">${name}</span><span class="s2">${meta}${gtxt?` <span class="sdot">•</span> ${gtxt}`:''}</span></span>
+    <span class="snum strong">${o.proj!=null?o.proj.toFixed(1):'—'}</span><span class="snum"${o.tip?` title="${o.tip}"`:''}>${o.cur!=null?o.cur.toFixed(1):'—'}</span></div>`}
 function slpPlayers(cid){
   const own=ownerMap();const f=S.slp.f,q=(S.slp.q||'').toLowerCase();let ks=[];
   if(f==='P')ks=allPlayers().filter(p=>!own['P:'+p.id]&&(!q||`${p.name} ${p.team} ${T[p.team].n}`.toLowerCase().includes(q))).sort((a,b)=>(pj(b.id)?.fpg??-1)-(pj(a.id)?.fpg??-1)).map(p=>'P:'+p.id);
   else ks=TEAMS.filter(t=>!own[f+':'+t.k]&&(!q||`${t.n} ${t.k}`.toLowerCase().includes(q))).sort((a,b)=>f==='O'?TPROJ[b.k].ofp-TPROJ[a.k].ofp:TPROJ[b.k].dfp-TPROJ[a.k].dfp).map(t=>f+':'+t.k);
   const chips=[['P','Players'],['O','Offense'],['D','Defense']].map(([k,l])=>`<button class="schip${f===k?' on':''}" data-act="slpF" data-f="${k}">${l}</button>`).join('');
+  const mv=canMove(cid);const fs=S.slp.fs||'proj',fd=S.slp.fd||-1;
+  const rows=ks.map(k=>{const [t,v]=k.split(':');const cu=curFPG(k);return {k,rk:t==='P'?pj(v)?.rk:t==='O'?TPROJ[v].ork:TPROJ[v].drk,proj:t==='P'?pj(v)?.fpg:t==='O'?TPROJ[v].ofp:TPROJ[v].dfp,cur:cu?cu.fpg:null,tip:cu?`${cu.gp} game${cu.gp===1?'':'s'} this season`:curReady(t)?'No games yet this season':'Loading'}});
+  const val=r=>fs==='cur'?r.cur:fs==='rk'?(r.rk==null?null:-r.rk):r.proj;
+  rows.sort((a,b)=>{const x=val(a),y=val(b);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return fd<0?y-x:x-y});
+  const sh=(key,lab,tip)=>`<button class="ssort${fs===key?' on':''}" data-act="faSort" data-s="${key}" title="${tip}. Click to sort; click again to flip.">${lab}${fs===key?(fd<0?' ▼':' ▲'):''}</button>`;
   return `<div class="srow0"><div><div class="ssec">Free agents</div><div class="s2">${canMove(cid)?(S.admin?`Tap + to add to ${esc(coachName(cid))}, then choose who to drop.`:'Tap + to add to your team, then choose who to drop. Every move is posted on Roster Changes.'):'Available players and teams.'}</div></div></div>
    <div class="row" style="gap:6px;margin:8px 0">${chips}<input id="slpQ" type="search" class="ssearch" placeholder="Search" value="${esc(S.slp.q||'')}"></div>
-   <div class="scols c4"><span></span><span></span><span></span><span title="Projected FP per Big Ten game">Proj</span><span title="FP per game this season (2026-27), all games so far">Cur</span><span>Rank</span>${canMove(cid)?'<span></span>':''}</div>
-   <div class="s2" style="margin:-2px 0 4px 8px">Proj is FP per Big Ten game projected; Cur is FP per game so far this season, all games.</div>
-   ${ks.slice(0,60).map(k=>{const [t,v]=k.split(':');const rk=t==='P'?pj(v)?.rk:t==='O'?TPROJ[v].ork:TPROJ[v].drk;const cu=curFPG(k);
-     return slpRow({k,slot:'',zone:'fa',i:0,edit:false,proj:t==='P'?pj(v)?.fpg:t==='O'?TPROJ[v].ofp:TPROJ[v].dfp,cur:cu?cu.fpg:null,curTip:cu?`${cu.gp} game${cu.gp===1?'':'s'} this season`:curReady(t)?'No games yet this season':'Loading',pts:rk??null,act:canMove(cid)?'mvPickAdd':null,actLab:'Add',actCls:'add'}).replace(/<span class="snum strong">([\d.]+)<\/span>/,(m,x)=>`<span class="snum">${parseInt(x)}</span>`)}).join('')||'<div class="sempty">Nothing available matches.</div>'}`;
+   <div class="scols fa${mv?' mv':''}">${mv?'<span></span>':''}${sh('rk','#','Rank by projection')}<span></span><span class="hav"></span><span></span>${sh('proj','Proj','Projected FP per Big Ten game')}${sh('cur','Cur','FP per game so far this season, all games')}</div>
+   <div class="s2" style="margin:-2px 0 4px 8px">Proj is FP per Big Ten game projected; Cur is FP per game so far this season, all games. Click #, Proj or Cur to sort.</div>
+   ${rows.slice(0,60).map(r=>slpFaRow(r.k,{...r,mv})).join('')||'<div class="sempty">Nothing available matches.</div>'}`;
 }
 function itemCard(k,slot,act,picked){
   const [t,v]=k.split(':');const eff=effRound();
@@ -1871,7 +1887,7 @@ V.addEventListener('click',async e=>{
   if(a==='claimNo'){await write(()=>db.doc('coachlu/'+b.dataset.u).delete(),'Request declined');return}
   if(a==='claimUnlink'){const cid=b.dataset.c,u=S.links[cid];const raw={...LINKSRAW};delete raw[cid];await write(async()=>{await db.doc('league/links').set({map:raw});if(u&&S.coachlu[u]?.cid===cid&&u!==S.me)await db.doc('coachlu/'+u).delete()},'Coach unlinked');return}
   if(a==='sort'){const st=SORT[b.dataset.t];if(st.k===b.dataset.k)st.d=st.d==='asc'?'desc':'asc';else{st.k=b.dataset.k;st.d=b.dataset.def}render();return}
-  if(!db&&!['cancel','slpTab','slpRd','muRd','muOpen','slpTeamGo','slpF','cancelTips'].includes(a))return;
+  if(!db&&!['cancel','slpTab','slpRd','muRd','muOpen','slpTeamGo','slpF','faSort','cancelTips'].includes(a))return;
   if(a==='addCoach'){if(!leagueSize()){toast('Set the league size first.');return}if(S.cfg.coaches.length>=leagueSize()){toast(`All ${leagueSize()} spots are filled.`);return}const n=document.getElementById('ncName').value.trim();
     const c={id:uid(),name:n,team:document.getElementById('ncTeam').value.trim()};await saveCfg({coaches:[...RAWCOACHES,c],order:[...coachOrder(),c.id]},`Added ${n||'a coach'}`)}
   if(a==='rmCoach'){const id=b.dataset.c;if(id.startsWith('j_')){const u=id.slice(2);await write(async()=>{await db.doc('coachlu/'+u).delete();await saveCfg({order:coachOrder().filter(x=>x!==id)})},'Coach removed');return}await saveCfg({coaches:RAWCOACHES.filter(c=>c.id!==id),order:coachOrder().filter(x=>x!==id)},'Coach removed')}
@@ -1912,6 +1928,7 @@ V.addEventListener('click',async e=>{
   if(a==='slpRd'){S.slp.rd=Math.min(NROUNDS,Math.max(1,S.slp.rd+ +b.dataset.d));S.slp.rdAuto=false;S.lineupSel=null;render();return}
   if(a==='slpTeamGo'){S.rosterView=b.dataset.c;S.slp.tab='team';S.lineupSel=null;S.mv=null;render();return}
   if(a==='slpF'){S.slp.f=b.dataset.f;render();return}
+  if(a==='faSort'){const s=b.dataset.s,c=S.slp.fs||'proj';S.slp.fd=s===c?-(S.slp.fd||-1):-1;S.slp.fs=s;render();return}
   if(a==='mvPickAdd'){S.mv={c:S.rosterView,add:b.dataset.k,drop:''};S.slp.tab='team';S.slp.rd=effRound()||S.slp.rd;S.slp.rdAuto=false;S.lineupSel=null;render();window.scrollTo(0,0);return}
   if(a==='mvPickDrop'){S.mv={...S.mv,drop:b.dataset.k};render();return}
   if(a==='mvCancel'){S.mv=null;render();return}
