@@ -166,7 +166,7 @@ label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--in
 .spos{width:40px;height:30px;border-radius:15px;border:0;font-weight:700;font-size:12px;display:grid;place-items:center;color:#10151f}
 button.spos{cursor:pointer}
 .spos.pg{background:#58d1c0}.spos.pf{background:#f4a35d}.spos.pc{background:#a98bf2}.spos.pb{background:#55627a;color:#e8edf5}.spos.pu{background:#3a465d;color:#cfd7e6;font-size:10px}
-.spos.sel{box-shadow:0 0 0 3px var(--s-teal)}.spos.tgt{background:var(--s-teal);color:var(--s-teal-ink);animation:spulse 1.2s ease-in-out infinite}
+.spos.sch{box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}.spos.sel{box-shadow:0 0 0 3px var(--s-teal)}.spos.tgt{background:var(--s-teal);color:var(--s-teal-ink);animation:spulse 1.2s ease-in-out infinite}
 @keyframes spulse{50%{box-shadow:0 0 0 4px rgba(51,214,184,.25)}}
 .sav{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.35)}
 .sav.sq{border-radius:9px;font-size:10px}.sav.empty{background:var(--s-card)}
@@ -1492,6 +1492,8 @@ function vBracket(){
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
 const hueOf=s=>{let h=0;for(const ch of String(s))h=(h*31+ch.charCodeAt(0))%360;return h};
 const posCls=pos=>pos==='G'?'pg':pos==='F'?'pf':pos==='C'?'pc':'pu';
+/* Position badge in the school's color (text dark on light colors like Iowa or Michigan gold). */
+function schoolSty(team){const c=T[team]?.c;if(!c)return '';const n=parseInt(c.slice(1),16),r=n>>16&255,g=n>>8&255,b=n&255;const L=(.2126*r+.7152*g+.0722*b)/255;return ` style="background:${c};color:${L>.6?'#10151f':'#fff'}"`}
 function slpRow(o){ // o:{k, slot, zone, i, edit, sel, pts, proj, act, actLab, actCls}
   const [t,v]=o.k?o.k.split(':'):['',''];const eff=S.slp.rd;
   let name='<span class="s2">Empty</span>',meta='',av='',pos=o.slot,team='';
@@ -1499,7 +1501,8 @@ function slpRow(o){ // o:{k, slot, zone, i, edit, sel, pts, proj, act, actLab, a
   else if(t){team=v;name=`<a href="#team-log" class="snlink" data-act="tlog" data-t="${esc(v)}" data-from="rosters">${esc(T[v].n)} ${t==='O'?'Offense':'Defense'}</a>`;meta=`${t==='O'?'OFF':'DEF'} · ${v}`;av=`<span class="sav sq" style="background:${T[v].c}">${v.slice(0,3)}</span>`}
   const g=team?teamGameInRound(team,eff):null;const gtxt=g?`${fmtD(g.date)} ${g.home===team?'vs '+g.away:'@ '+g.home}`:'';
   const selCls=o.sel?' sel':o.target?' tgt':'';
-  const posBtn=o.edit&&o.k&&t==='P'?`<button class="spos ${o.zone==='r'?'pb':posCls(pos)}${selCls}" data-act="lslot" data-zone="${o.zone}" data-i="${o.i}" aria-label="Move ${esc(name)}">${o.target?'⇅':pos}</button>`:`<span class="spos ${t==='P'?(o.zone==='r'?'pb':posCls(pos)):'pu'}">${t==='O'?'OFF':t==='D'?'DEF':pos||o.slot}</span>`;
+  const ss=team&&!o.target?schoolSty(team):'';
+  const posBtn=o.edit&&o.k&&t==='P'?`<button class="spos sch ${o.zone==='r'?'pb':posCls(pos)}${selCls}"${ss} data-act="lslot" data-zone="${o.zone}" data-i="${o.i}" aria-label="Move ${esc(name)}">${o.target?'⇅':pos}</button>`:`<span class="spos${team?' sch':''} ${t==='P'?(o.zone==='r'?'pb':posCls(pos)):'pu'}"${ss}>${t==='O'?'OFF':t==='D'?'DEF':pos||o.slot}</span>`;
   return `<div class="srow${o.sel?' sel':''}${o.cur!==undefined?' c4':''}" ${o.edit&&o.k&&t==='P'?`draggable="true" data-zone="${o.zone}" data-i="${o.i}"`:''}>
     ${posBtn}
     <span class="snm"><span class="sn">${name}</span><span class="s2">${meta}${gtxt?` <span class="sdot">•</span> ${gtxt}`:''}${o.note?` <span class="sdot">•</span> ${o.note}`:''}</span></span>
@@ -1612,7 +1615,7 @@ function slpFaRow(k,o){ // free agent row: [+] rank pos avatar name Proj Cur
   else{team=v;name=`<a href="#team-log" class="snlink" data-act="tlog" data-t="${esc(v)}" data-from="rosters">${esc(T[v].n)} ${t==='O'?'Offense':'Defense'}</a>`;meta=`${t==='O'?'OFF':'DEF'} · ${v}`;av=`<span class="sav sq" style="background:${T[v].c}">${v.slice(0,3)}</span>`}
   const g=team?teamGameInRound(team,eff):null;const gtxt=g?`${fmtD(g.date)} ${g.home===team?'vs '+g.away:'@ '+g.home}`:'';
   const add=o.mv?`<button class="sact add" data-act="mvPickAdd" data-k="${esc(k)}" aria-label="Add"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="10" height="2" rx="1" fill="currentColor"/><rect x="5" y="1" width="2" height="10" rx="1" fill="currentColor"/></svg></button>`:'';
-  return `<div class="srow fa${o.mv?' mv':''}">${add}<span class="srk">${o.rk??'—'}</span><span class="spos ${t==='P'?posCls(pos):'pu'}">${t==='O'?'OFF':t==='D'?'DEF':pos}</span>
+  return `<div class="srow fa${o.mv?' mv':''}">${add}<span class="srk">${o.rk??'—'}</span><span class="spos sch ${t==='P'?posCls(pos):'pu'}"${schoolSty(team)}>${t==='O'?'OFF':t==='D'?'DEF':pos}</span>
     <span class="snm"><span class="sn">${name}</span><span class="s2">${meta}${gtxt?` <span class="sdot">•</span> ${gtxt}`:''}</span></span>
     <span class="snum strong">${o.proj!=null?o.proj.toFixed(1):'—'}</span><span class="snum"${o.tip?` title="${o.tip}"`:''}>${o.cur!=null?o.cur.toFixed(1):'—'}</span></div>`}
 function slpPlayers(cid){
