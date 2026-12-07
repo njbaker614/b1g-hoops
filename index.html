@@ -154,6 +154,7 @@ label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--in
 .srd{display:flex;align-items:center;gap:6px;background:var(--s-card);border-radius:10px;padding:4px 6px;font-weight:700;font-size:14px}
 .srd button{background:none;border:0;color:var(--s-ink);font-size:20px;line-height:1;padding:2px 6px;cursor:pointer}.srd button:disabled{opacity:.3}
 .scols,.srow{display:grid;grid-template-columns:44px 36px minmax(0,1fr) 62px 52px auto;gap:10px;align-items:center}
+.scols.c4,.srow.c4{grid-template-columns:44px 36px minmax(0,1fr) 62px 52px 52px auto}.scols.c4 span:nth-child(6){text-align:right}
 .scols{color:var(--s-ink2);font-size:11px;font-weight:600;text-transform:uppercase;padding:6px 8px}.scols span:nth-child(4),.scols span:nth-child(5){text-align:right}
 .srng{display:block;font-size:10px;font-weight:400;opacity:.6;white-space:nowrap;margin-top:1px}
 .gl-h{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.gl-h .big{font-size:28px;font-weight:700}
@@ -184,7 +185,7 @@ button.spos{cursor:pointer}
 .smu{display:flex;align-items:center;gap:10px;background:var(--s-card);border-radius:12px;padding:12px;min-width:0}.smu.won{box-shadow:inset 0 0 0 2px var(--s-teal)}
 .smus{text-align:right}.snumbig{font-family:var(--f-mono);font-size:22px;font-weight:600}.svs{color:var(--s-ink2);font-weight:700;text-transform:uppercase;font-size:12px}
 .smother{border-top:1px solid var(--s-line);padding-top:8px;margin-top:8px}.smother .smug{margin:4px 0 6px}.smtog{display:block;margin:2px 0 4px auto;background:none;border:0;color:var(--accent);font-size:12.5px;font-weight:600;cursor:pointer;padding:6px 4px}.smug2{display:grid;grid-template-columns:1fr 1fr;gap:14px}.smi{display:flex;justify-content:space-between;gap:8px;padding:7px 4px;border-top:1px solid var(--s-line);font-size:13px}
-@media (max-width:620px){.slp{padding:8px;border-radius:14px}.sin{padding:10px}.shead .ssel{order:3;flex:1 1 100%}.sbs{flex-basis:100%}.scols,.srow{grid-template-columns:36px 30px minmax(0,1fr) 40px 38px auto;gap:6px}.spos{width:34px}.sav{width:30px;height:30px;font-size:11px}.sn{font-size:13px}.smug{grid-template-columns:1fr}.svs{text-align:center}.smug2{grid-template-columns:1fr}.sbt{font-size:17px}}
+@media (max-width:620px){.slp{padding:8px;border-radius:14px}.sin{padding:10px}.shead .ssel{order:3;flex:1 1 100%}.sbs{flex-basis:100%}.scols,.srow{grid-template-columns:36px 30px minmax(0,1fr) 40px 38px auto;gap:6px}.scols.c4,.srow.c4{grid-template-columns:32px 28px minmax(0,1fr) 36px 36px 30px auto;gap:5px}.spos{width:34px}.sav{width:30px;height:30px;font-size:11px}.sn{font-size:13px}.smug{grid-template-columns:1fr}.svs{text-align:center}.smug2{grid-template-columns:1fr}.sbt{font-size:17px}}
 @media (prefers-reduced-motion:reduce){.spos.tgt{animation:none}}
 .spos.sm{width:32px;height:24px;font-size:11px;display:inline-grid}
 .sin{border-radius:6px}
@@ -1496,10 +1497,10 @@ function slpRow(o){ // o:{k, slot, zone, i, edit, sel, pts, proj, act, actLab, a
   const g=team?teamGameInRound(team,eff):null;const gtxt=g?`${fmtD(g.date)} ${g.home===team?'vs '+g.away:'@ '+g.home}`:'';
   const selCls=o.sel?' sel':o.target?' tgt':'';
   const posBtn=o.edit&&o.k&&t==='P'?`<button class="spos ${o.zone==='r'?'pb':posCls(pos)}${selCls}" data-act="lslot" data-zone="${o.zone}" data-i="${o.i}" aria-label="Move ${esc(name)}">${o.target?'⇅':pos}</button>`:`<span class="spos ${t==='P'?(o.zone==='r'?'pb':posCls(pos)):'pu'}">${t==='O'?'OFF':t==='D'?'DEF':pos||o.slot}</span>`;
-  return `<div class="srow${o.sel?' sel':''}" ${o.edit&&o.k&&t==='P'?`draggable="true" data-zone="${o.zone}" data-i="${o.i}"`:''}>
+  return `<div class="srow${o.sel?' sel':''}${o.cur!==undefined?' c4':''}" ${o.edit&&o.k&&t==='P'?`draggable="true" data-zone="${o.zone}" data-i="${o.i}"`:''}>
     ${posBtn}${av||'<span class="sav empty"></span>'}
     <span class="snm"><span class="sn">${name}</span><span class="s2">${meta}${gtxt?` <span class="sdot">•</span> ${gtxt}`:''}${o.note?` <span class="sdot">•</span> ${o.note}`:''}</span></span>
-    <span class="snum">${o.proj!=null?o.proj.toFixed(1):'—'}</span><span class="snum strong">${o.pts!=null?o.pts.toFixed(1):'—'}</span>
+    <span class="snum">${o.proj!=null?o.proj.toFixed(1):'—'}</span>${o.cur!==undefined?`<span class="snum"${o.curTip?` title="${o.curTip}"`:''}>${o.cur==null?'—':o.cur.toFixed(1)}</span>`:''}<span class="snum strong">${o.pts!=null?o.pts.toFixed(1):'—'}</span>
     ${o.act?`<button class="sact ${o.actCls||''}" data-act="${o.act}" data-k="${esc(o.k)}" aria-label="${o.actLab}">${o.actCls==='drop'?'<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="10" height="2" rx="1" fill="currentColor"/></svg>':'<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="10" height="2" rx="1" fill="currentColor"/><rect x="5" y="1" width="2" height="10" rx="1" fill="currentColor"/></svg>'}</button>`:''}</div>`;
 }
 function nameEditor(cid){if(!S.nameEdit)return '';const c=coachById(cid);return `<div class="panel" style="margin:-4px 0 12px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="flex:1 1 160px">Coach name<input id="myCoachName" value="${esc(c?.name||'')}" maxlength="40"></label><label class="f" style="flex:1 1 160px">Team name<input id="myTeamName" value="${esc(c?.team||'')}" maxlength="40"></label><button class="pri" data-act="myNamesSave">Save</button><button class="ghost" data-act="myNamesCancel">Cancel</button></div><p class="tiny muted" style="margin:6px 0 0">Shown to the whole league. Leave coach name blank to use your sign in name.</p></div>`}
@@ -1596,6 +1597,12 @@ function slpLeague(cid){
   const st=ready()?standings():{rows:S.cfg.coaches.map(c=>({id:c.id,w:0,l:0,t:0,g:0,avg:0}))};
   return `<div class="ssec" style="margin:4px 0 8px">League</div>${st.rows.map((x,i)=>{const cc=coachById(x.id);return `<button class="sleague${x.id===cid?' on':''}" data-act="slpTeamGo" data-c="${x.id}"><span class="srk">${i+1}</span><span class="sava sm" style="background:hsl(${hueOf(cc.name+cc.team)} 55% 38%)">${initials(cc.team||cc.name)}</span><span class="shn"><span class="sht">${esc(cc.team||cc.name)}</span><span class="s2">${esc(cc.name)}</span></span><span class="snum">${x.w}-${x.l}${x.t?'-'+x.t:''}</span><span class="snum s2">${x.g?x.avg.toFixed(1):'—'}</span></button>`}).join('')}<p class="s2" style="margin:8px 0 0">Record, then average points per round. Tap a team to view it.</p>`;
 }
+/* FP per game this season (2026-27) from the game log (players) and team log (offense, defense). */
+let CURC=null,CURSRC=null;function curReady(t){if(t==='P'){if(!GL)loadGL();return !!GL}if(!TL)loadTL();return !!TL}
+function curFPG(k){const [t,v]=k.split(':');if(!curReady(t))return null;
+  if(!CURC||CURSRC[0]!==GL||CURSRC[1]!==TL){CURC={};CURSRC=[GL,TL]}if(k in CURC)return CURC[k];
+  const rows=t==='P'?(GL[v]||[]).filter(g=>g[0]===2027).map(g=>g[14]):((TL&&TL[v])||[]).filter(g=>g[0]===2027).map(g=>t==='O'?offFP(g[4]):defFP(g[5]));
+  return CURC[k]=rows.length?{fpg:rows.reduce((a,b)=>a+b,0)/rows.length,gp:rows.length}:null}
 function slpPlayers(cid){
   const own=ownerMap();const f=S.slp.f,q=(S.slp.q||'').toLowerCase();let ks=[];
   if(f==='P')ks=allPlayers().filter(p=>!own['P:'+p.id]&&(!q||`${p.name} ${p.team} ${T[p.team].n}`.toLowerCase().includes(q))).sort((a,b)=>(pj(b.id)?.fpg??-1)-(pj(a.id)?.fpg??-1)).map(p=>'P:'+p.id);
@@ -1603,9 +1610,10 @@ function slpPlayers(cid){
   const chips=[['P','Players'],['O','Offense'],['D','Defense']].map(([k,l])=>`<button class="schip${f===k?' on':''}" data-act="slpF" data-f="${k}">${l}</button>`).join('');
   return `<div class="srow0"><div><div class="ssec">Free agents</div><div class="s2">${canMove(cid)?(S.admin?`Tap + to add to ${esc(coachName(cid))}, then choose who to drop.`:'Tap + to add to your team, then choose who to drop. Every move is posted on Roster Changes.'):'Available players and teams.'}</div></div></div>
    <div class="row" style="gap:6px;margin:8px 0">${chips}<input id="slpQ" type="search" class="ssearch" placeholder="Search" value="${esc(S.slp.q||'')}"></div>
-   <div class="scols"><span></span><span></span><span></span><span>Proj</span><span>Rank</span>${canMove(cid)?'<span></span>':''}</div>
-   ${ks.slice(0,60).map(k=>{const [t,v]=k.split(':');const rk=t==='P'?pj(v)?.rk:t==='O'?TPROJ[v].ork:TPROJ[v].drk;
-     return slpRow({k,slot:'',zone:'fa',i:0,edit:false,proj:t==='P'?pj(v)?.fpg:t==='O'?TPROJ[v].ofp:TPROJ[v].dfp,pts:rk??null,act:canMove(cid)?'mvPickAdd':null,actLab:'Add',actCls:'add'}).replace(/<span class="snum strong">([\d.]+)<\/span>/,(m,x)=>`<span class="snum">${parseInt(x)}</span>`)}).join('')||'<div class="sempty">Nothing available matches.</div>'}`;
+   <div class="scols c4"><span></span><span></span><span></span><span title="Projected FP per Big Ten game">Proj</span><span title="FP per game this season (2026-27), all games so far">Cur</span><span>Rank</span>${canMove(cid)?'<span></span>':''}</div>
+   <div class="s2" style="margin:-2px 0 4px 8px">Proj is FP per Big Ten game projected; Cur is FP per game so far this season, all games.</div>
+   ${ks.slice(0,60).map(k=>{const [t,v]=k.split(':');const rk=t==='P'?pj(v)?.rk:t==='O'?TPROJ[v].ork:TPROJ[v].drk;const cu=curFPG(k);
+     return slpRow({k,slot:'',zone:'fa',i:0,edit:false,proj:t==='P'?pj(v)?.fpg:t==='O'?TPROJ[v].ofp:TPROJ[v].dfp,cur:cu?cu.fpg:null,curTip:cu?`${cu.gp} game${cu.gp===1?'':'s'} this season`:curReady(t)?'No games yet this season':'Loading',pts:rk??null,act:canMove(cid)?'mvPickAdd':null,actLab:'Add',actCls:'add'}).replace(/<span class="snum strong">([\d.]+)<\/span>/,(m,x)=>`<span class="snum">${parseInt(x)}</span>`)}).join('')||'<div class="sempty">Nothing available matches.</div>'}`;
 }
 function itemCard(k,slot,act,picked){
   const [t,v]=k.split(':');const eff=effRound();
