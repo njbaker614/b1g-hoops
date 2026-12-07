@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 6, 2026",
- "updatedAt": "2026-12-06T11:37:16Z",
+ "asOf": "Dec 7, 2026",
+ "updatedAt": "2026-12-07T11:37:54Z",
  "players": {
   "andrew-mckeever-iowa": {
    "s": "D",
@@ -51,12 +51,6 @@
    "note": "Knee injury, ruled out since Nov 2 with no return timeline; has not played this season.",
    "src": "Covers, box scores"
   },
-  "roddy-gayle-jr-mich": {
-   "s": "D",
-   "note": "Has missed the Nov 27 and Dec 1 games after playing Nov 26; no reason reported.",
-   "src": "Box scores",
-   "ts": 1796345049179
-  },
   "ryan-soulis-nu": {
    "s": "O",
    "note": "Foot, will miss an extended period.",
@@ -80,29 +74,29 @@
    "src": "Covers",
    "ts": 1796341249101
   },
-  "victory-onuetu-wis": {
-   "s": "D",
-   "note": "Missed the Dec 1 game vs Northwestern after playing Nov 25; no reason reported.",
-   "src": "Box scores",
-   "ts": 1796341249101
-  },
-  "wei-lin-ore": {
-   "s": "D",
-   "note": "Knee soreness, has missed the Nov 27 and Dec 1 games.",
-   "src": "News reports, box scores",
-   "ts": 1796341249101
-  },
   "wesley-yates-iii-uw": {
    "s": "D",
-   "note": "Has missed four straight games since playing Nov 19; no reason reported.",
+   "note": "Has missed six straight games since playing Nov 19, including Dec 5 vs Utah; no reason reported.",
    "src": "Box scores",
-   "ts": 1796345049179
+   "ts": 1796643474830
   },
   "jacob-lanier-neb": {
    "s": "O",
    "note": "Sprained right MCL suffered Nov 25 vs Southern, expected out six to eight weeks.",
    "src": "Huskers.com, WOWT",
    "ts": 1796557036988
+  },
+  "jesse-mcculloch-msu": {
+   "s": "D",
+   "note": "Missed the Dec 5 game vs Drake after playing Dec 2; no reason reported.",
+   "src": "Box scores",
+   "ts": 1796643474830
+  },
+  "jerry-easter-ii-ore": {
+   "s": "D",
+   "note": "Missed the Dec 5 game vs USC after playing 19 minutes Dec 1; no reason reported.",
+   "src": "Box scores",
+   "ts": 1796643474830
   }
  }
 }
