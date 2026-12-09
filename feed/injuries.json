@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 8, 2026",
- "updatedAt": "2026-12-08T11:36:58Z",
+ "asOf": "Dec 9, 2026",
+ "updatedAt": "2026-12-09T11:37:27Z",
  "players": {
   "andrew-mckeever-iowa": {
    "s": "D",
@@ -97,6 +97,12 @@
    "note": "Missed the Dec 5 game vs USC after playing 19 minutes Dec 1; no reason reported.",
    "src": "Box scores",
    "ts": 1796643474830
+  },
+  "dj-wagner-md": {
+   "s": "Q",
+   "note": "Lateral movement issue held him out Dec 6 at Ohio State; receiving treatment and a game time decision vs Michigan State Dec 9.",
+   "src": "247Sports, Yahoo Sports",
+   "ts": 1796816247267
   }
  }
 }
