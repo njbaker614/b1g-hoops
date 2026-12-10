@@ -30,7 +30,13 @@ jobs:
       - name: Install
         run: |
           pip install -r sync/requirements.txt
-          python -m playwright install --with-deps chromium
+          # GitHub's Ubuntu package mirror sometimes fails for a few minutes; refresh the package list and retry
+          for i in 1 2 3; do
+            sudo apt-get update -qq || true
+            python -m playwright install --with-deps chromium && break
+            [ $i = 3 ] && exit 1
+            echo "Browser install failed (try $i), retrying in 30 seconds"; sleep 30
+          done
       - name: Wait for the next tip and lock the round
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
