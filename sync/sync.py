@@ -508,10 +508,15 @@ def resolve(k, n, base, sched, ctx):
 
 
 def fill_round(doc, rnd, base, sched, box, match, ctx=None):
-    """Box score lines for lineup players and teams whose round game is final. Never overwrites."""
+    """Box score lines for lineup players and teams whose round game is final. Never overwrites a line the
+    commissioner typed. A line this job filled earlier (autoFilled) is corrected when the official box score
+    now differs (for example the box score was only partly posted when the line was first filled). A round the
+    commissioner marked final only gets those corrections. A game counts only once its box score has player
+    lines for that team: the schedule can show a final score before the box score is posted."""
     team_of = {p['id']: p['team'] for p in base['players']}
     game_of = {e['team']: base['games'][e['gid']] for e in rnd['games']}
     stats, teams = doc.get('stats') or {}, doc.get('teams') or {}
+    auto, fix_only, fixed = doc.get('autoFilled') or {}, doc.get('final') is True, []
     need = {}
     for lu in (doc.get('lineups') or {}).values():
         for pid in (lu.get('starters') or []) + (lu.get('reserves') or []):
@@ -529,6 +534,8 @@ def fill_round(doc, rnd, base, sched, box, match, ctx=None):
         if note and (doc.get('pp') or {}).get(k) != note:
             notes[k] = note
         if kind == 'avg':
+            if fix_only:
+                continue
             cs = ctx['cs']
             for pid in pids:
                 cur = stats.get(pid) or {}
@@ -550,6 +557,10 @@ def fill_round(doc, rnd, base, sched, box, match, ctx=None):
                 waiting.append(f"{g['away']} at {g['home']} ({g['date']})")
             continue
         gb = box[(box['game_id'] == int(r['game_id'])) & (box['team_id'] == ESPN[k])]
+        if len(gb) < 5:  # final score posted, box score not yet (or only partly): wait for it
+            if not fix_only:
+                waiting.append(f"{g['away']} at {g['home']} ({g['date']})")
+            continue
         lines = {}
         for _, x in played(gb).iterrows():
             pid = match.get(str(x['athlete_id']))
@@ -559,17 +570,25 @@ def fill_round(doc, rnd, base, sched, box, match, ctx=None):
                               'reb': v('rebounds'), 'ast': v('assists'), 'stl': v('steals'), 'blk': v('blocks'), 'to': v('turnovers')}
         for pid in pids:
             cur = stats.get(pid) or {}
+            new = lines.get(pid, {'min': 0, 'pts': 0, 'reb': 0, 'ast': 0, 'stl': 0, 'blk': 0, 'to': 0})
             if cur.get('min') not in (None, ''):
+                if auto.get(pid) and not cur.get('avg') and any(num0(cur.get(f)) != new[f] for f in new):
+                    add_s[pid] = new
+                    flags[pid] = True
+                    fixed.append(pid)
+                    through = max(through, str(r['ymd']))
                 continue
-            add_s[pid] = lines.get(pid, {'min': 0, 'pts': 0, 'reb': 0, 'ast': 0, 'stl': 0, 'blk': 0, 'to': 0})
+            if fix_only:
+                continue
+            add_s[pid] = new
             flags[pid] = True
         t = teams.get(k) or {}
-        if t.get('pf') in (None, '') or t.get('pa') in (None, ''):
+        if not fix_only and (t.get('pf') in (None, '') or t.get('pa') in (None, '')):
             home = ESPN[k] == r['home_id']
             add_t[k] = {'pf': int(r['home_score' if home else 'away_score']), 'pa': int(r['away_score' if home else 'home_score'])}
             flags['T:' + k] = True
         through = max(through, str(r['ymd']))
-    return add_s, add_t, flags, through, waiting, notes
+    return add_s, add_t, flags, through, waiting, notes, fixed
 
 
 LOC2K = {'Illinois': 'ILL', 'Michigan State': 'MSU', 'Michigan': 'MICH', 'Nebraska': 'NEB', 'Ohio State': 'OSU', 'Purdue': 'PUR',
@@ -832,9 +851,11 @@ def main():
     for n, rnd in rounds_by_n.items():
         path = f'rounds/r{n}'
         doc = state.get(path)
-        if not doc or not doc.get('lineups') or doc.get('final') is True:
+        if not doc or not doc.get('lineups'):
             continue
-        s, t, flags, through, waiting, notes = fill_round(doc, rnd, base, sched, box, match, ctx)
+        s, t, flags, through, waiting, notes, fixed = fill_round(doc, rnd, base, sched, box, match, ctx)
+        if fixed:
+            log(f"Round {n}: corrected {len(fixed)} auto filled player lines to match the official box score" + (' (round is final)' if doc.get('final') is True else '') + ': ' + ', '.join(fixed))
         for w in waiting:
             log(f'Round {n}: box score not posted yet for {w}')
         if notes:
@@ -847,7 +868,7 @@ def main():
                                   'auto': {'updatedAt': iso, 'through': through_md, 'sources': ['ESPN box scores via sportsdataverse hoopR']}}, True))
             filled_p += len(s)
             filled_t += len(t)
-            log(f'Round {n}: filled {len(s)} player lines and {len(t)} team lines')
+            log(f'Round {n}: filled {len(s) - len(fixed)} player lines and {len(t)} team lines')
 
     # 4. season to date stats
     if cs['players'] != (prev.get('players') or {}) or cs['teams'] != (prev.get('teams') or {}) or cs['asOf'] != prev.get('asOf'):
