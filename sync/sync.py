@@ -864,11 +864,14 @@ def main():
                 log(f'Round {n}, {k}: {v}')
         if s or t:
             through_md = mdY(dt.datetime.strptime(through, '%Y-%m-%d'))[:-6] if through else ''
-            writes.append((path, {'stats': s, 'teams': t, 'autoFilled': flags,
-                                  'auto': {'updatedAt': iso, 'through': through_md, 'sources': ['ESPN box scores via sportsdataverse hoopR']}}, True))
+            # Only send maps that have lines: in a merge write an empty map replaces the stored one (wiping it).
+            upd = {k: v for k, v in (('stats', s), ('teams', t), ('autoFilled', flags)) if v}
+            upd['auto'] = {'updatedAt': iso, 'through': through_md, 'sources': ['ESPN box scores via sportsdataverse hoopR']}
+            writes.append((path, upd, True))
             filled_p += len(s)
             filled_t += len(t)
-            log(f'Round {n}: filled {len(s) - len(fixed)} player lines and {len(t)} team lines')
+            if len(s) > len(fixed) or t:
+                log(f'Round {n}: filled {len(s) - len(fixed)} player lines and {len(t)} team lines')
 
     # 4. season to date stats
     if cs['players'] != (prev.get('players') or {}) or cs['teams'] != (prev.get('teams') or {}) or cs['asOf'] != prev.get('asOf'):
