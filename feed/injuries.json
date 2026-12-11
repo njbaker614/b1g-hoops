@@ -1,17 +1,11 @@
 {
- "asOf": "Dec 10, 2026",
- "updatedAt": "2026-12-10T11:37:24Z",
+ "asOf": "Dec 11, 2026",
+ "updatedAt": "2026-12-11T11:37:14Z",
  "players": {
   "andrew-mckeever-iowa": {
    "s": "D",
    "note": "Undisclosed injury listed Nov 23; has not played since Nov 20 and no return date reported.",
    "src": "Covers (Nov 23), box scores",
-   "ts": 1796341249101
-  },
-  "diego-garavaglia-rut": {
-   "s": "D",
-   "note": "Missed the Dec 1 game after playing Nov 24; no reason reported.",
-   "src": "Box scores",
    "ts": 1796341249101
   },
   "eric-reibe-usc": {
@@ -92,23 +86,11 @@
    "src": "Game previews (News Minimalist), box scores",
    "ts": 1796902644947
   },
-  "jerry-easter-ii-ore": {
-   "s": "D",
-   "note": "Missed the Dec 5 game vs USC after playing 19 minutes Dec 1; no reason reported.",
-   "src": "Box scores",
-   "ts": 1796643474830
-  },
-  "dj-wagner-md": {
-   "s": "Q",
-   "note": "Lateral movement issue held him out Dec 6 at Ohio State; receiving treatment and a game time decision vs Michigan State Dec 9.",
-   "src": "247Sports, Yahoo Sports",
-   "ts": 1796816247267
-  },
   "zvonimir-ivisic-ill": {
    "s": "D",
-   "note": "Played only 4 minutes Dec 4 vs UConn and missed Dec 8 at Minnesota; Underwood said he is unsure how serious the injury is.",
-   "src": "Andy Katz via ClutchPoints, box scores",
-   "ts": 1796902644947
+   "note": "Right shoulder injury suffered in the first half Dec 4 vs UConn; missed Dec 8 at Minnesota with no return date reported.",
+   "src": "ClutchPoints, box scores",
+   "ts": 1796989034463
   },
   "rodney-rice-usc": {
    "s": "D",
@@ -127,6 +109,18 @@
    "note": "Played only 3 minutes Dec 2 vs Michigan State and missed the Dec 8 game vs Illinois; no reason reported.",
    "src": "Box scores",
    "ts": 1796902644947
+  },
+  "christian-gurdak-rut": {
+   "s": "D",
+   "note": "Missed the Dec 9 game vs Michigan after playing Dec 1; no reason reported.",
+   "src": "Box scores",
+   "ts": 1796989034463
+  },
+  "moustapha-thiam-mich": {
+   "s": "D",
+   "note": "Missed the Dec 9 game at Rutgers after playing Dec 5; no reason reported.",
+   "src": "Box scores",
+   "ts": 1796989034463
   }
  }
 }
