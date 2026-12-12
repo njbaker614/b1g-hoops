@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 11, 2026",
- "updatedAt": "2026-12-11T11:37:14Z",
+ "asOf": "Dec 12, 2026",
+ "updatedAt": "2026-12-12T11:37:04Z",
  "players": {
   "andrew-mckeever-iowa": {
    "s": "D",
@@ -121,6 +121,12 @@
    "note": "Missed the Dec 9 game at Rutgers after playing Dec 5; no reason reported.",
    "src": "Box scores",
    "ts": 1796989034463
+  },
+  "trey-thompson-iowa": {
+   "s": "D",
+   "note": "Missed the Dec 10 game vs Iowa State after playing Dec 7 at Indiana; no reason reported.",
+   "src": "Box scores",
+   "ts": 1797075424675
   }
  }
 }
