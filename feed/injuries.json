@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 13, 2026",
- "updatedAt": "2026-12-13T11:37:38Z",
+ "asOf": "Dec 14, 2026",
+ "updatedAt": "2026-12-14T11:37:09Z",
  "players": {
   "andrew-mckeever-iowa": {
    "s": "D",
@@ -62,12 +62,6 @@
    "src": "Yahoo Sports, box scores",
    "ts": 1796470648608
   },
-  "tyrone-riley-iv-ore": {
-   "s": "O",
-   "note": "Left hand, was to be reevaluated about 4 weeks after Nov 5 and has not returned.",
-   "src": "Covers",
-   "ts": 1796341249101
-  },
   "wesley-yates-iii-uw": {
    "s": "D",
    "note": "Has missed seven straight games since playing Nov 19, including Dec 8 vs Southern Utah; no reason reported.",
@@ -85,12 +79,6 @@
    "note": "Injured, missed Dec 5 vs Drake and listed as out in previews for Dec 9 at Maryland; no return date reported.",
    "src": "Game previews (News Minimalist), box scores",
    "ts": 1796902644947
-  },
-  "zvonimir-ivisic-ill": {
-   "s": "D",
-   "note": "Right shoulder injury suffered in the first half Dec 4 vs UConn; missed Dec 8 at Minnesota with no return date reported.",
-   "src": "ClutchPoints, box scores",
-   "ts": 1796989034463
   },
   "rodney-rice-usc": {
    "s": "D",
@@ -110,17 +98,11 @@
    "src": "Box scores",
    "ts": 1796902644947
   },
-  "christian-gurdak-rut": {
-   "s": "D",
-   "note": "Missed the Dec 9 game vs Michigan after playing Dec 1; no reason reported.",
-   "src": "Box scores",
-   "ts": 1796989034463
-  },
   "moustapha-thiam-mich": {
    "s": "D",
-   "note": "Missed the Dec 9 game at Rutgers after playing Dec 5; no reason reported.",
+   "note": "Missed the Dec 9 game at Rutgers and the Dec 12 game vs Northwestern after playing Dec 5; no reason reported.",
    "src": "Box scores",
-   "ts": 1796989034463
+   "ts": 1797248229714
   },
   "trey-thompson-iowa": {
    "s": "D",
