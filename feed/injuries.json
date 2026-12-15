@@ -1,13 +1,7 @@
 {
- "asOf": "Dec 14, 2026",
- "updatedAt": "2026-12-14T11:37:09Z",
+ "asOf": "Dec 15, 2026",
+ "updatedAt": "2026-12-15T11:37:16Z",
  "players": {
-  "andrew-mckeever-iowa": {
-   "s": "D",
-   "note": "Undisclosed injury listed Nov 23; has not played since Nov 20 and no return date reported.",
-   "src": "Covers (Nov 23), box scores",
-   "ts": 1796341249101
-  },
   "eric-reibe-usc": {
    "s": "O",
    "note": "Foot, expected out until the end of the calendar year.",
@@ -50,12 +44,6 @@
    "note": "Foot, will miss an extended period.",
    "src": "Covers"
   },
-  "sergej-macura-ucla": {
-   "s": "D",
-   "note": "Illness kept him out of recent games including the Nov 27 Georgetown game; no return date reported.",
-   "src": "Daily Bruin, box scores",
-   "ts": 1796557036988
-  },
   "taylor-bol-bowen-ore": {
    "s": "O",
    "note": "Upper body injury, interim coach Tony Stubblefield says he will miss an extended stretch; out Dec 5 vs USC.",
@@ -80,18 +68,6 @@
    "src": "Game previews (News Minimalist), box scores",
    "ts": 1796902644947
   },
-  "rodney-rice-usc": {
-   "s": "D",
-   "note": "Missed the Dec 8 game vs San Diego after playing 35 minutes Dec 5; no reason reported.",
-   "src": "Box scores",
-   "ts": 1796902644947
-  },
-  "tayshawn-comer-uw": {
-   "s": "D",
-   "note": "Missed the Dec 8 game vs Southern Utah after playing Dec 5; no reason reported.",
-   "src": "Box scores",
-   "ts": 1796902644947
-  },
   "nolan-groves-minn": {
    "s": "D",
    "note": "Played only 3 minutes Dec 2 vs Michigan State and missed the Dec 8 game vs Illinois; no reason reported.",
@@ -104,11 +80,29 @@
    "src": "Box scores",
    "ts": 1797248229714
   },
-  "trey-thompson-iowa": {
+  "andrej-stojakovic-ill": {
    "s": "D",
-   "note": "Missed the Dec 10 game vs Iowa State after playing Dec 7 at Indiana; no reason reported.",
+   "note": "Bruised sternum from a practice hit, sat out the Dec 12 game vs Penn State; no return date reported.",
+   "src": "Sports Illustrated (Illini), Field Level Media",
+   "ts": 1797334636602
+  },
+  "trevan-leonhardt-neb": {
+   "s": "D",
+   "note": "Missed the Dec 12 game after playing 22 minutes Dec 8 vs Penn State; no reason reported.",
    "src": "Box scores",
-   "ts": 1797075424675
+   "ts": 1797334636602
+  },
+  "oscar-goodman-mich": {
+   "s": "D",
+   "note": "Missed the Dec 12 game vs Northwestern after playing Dec 9 at Rutgers; had preseason back tightness, no reason reported.",
+   "src": "Box scores, ClickOnDetroit",
+   "ts": 1797334636602
+  },
+  "jalen-cox-usc": {
+   "s": "D",
+   "note": "Missed the Dec 13 game after playing Dec 8 vs San Diego; no reason reported.",
+   "src": "Box scores",
+   "ts": 1797334636602
   }
  }
 }
