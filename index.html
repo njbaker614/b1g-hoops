@@ -263,6 +263,15 @@ details.rd[open] summary{border-bottom:1px solid var(--line2)}
 @media (max-width:640px){header.band{position:static}.navgrp{flex-wrap:wrap;flex:1 1 auto;row-gap:2px}nav.main{gap:2px 12px}.brand h1{font-size:22px}}
 @media (max-width:620px){.mu{grid-template-columns:1fr}.mu .vs{border-inline:0;border-block:1px solid var(--line2);padding:4px 14px}.mu .side.r{text-align:left}h2.vt{font-size:28px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.tbadge{position:relative;overflow:hidden}.tbadge img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#10151f;border-radius:inherit}
+.sava.xs{width:24px;height:24px;font-size:10px;border-radius:6px;flex:none}.sava.lg{width:72px;height:72px;font-size:22px;border-radius:12px}
+.tbrow{display:inline-flex;align-items:center;gap:8px;vertical-align:middle}.bm .tbadge{margin-right:6px;vertical-align:middle;display:inline-grid}
+.sbadgebtn{background:none;border:0;padding:0;cursor:pointer;border-radius:8px}.sbadgebtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.slogonote{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px}.slinkbtn{background:none;border:0;padding:0;color:var(--accent);font-size:12px;font-weight:600;cursor:pointer}
+.spill.wait{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:#5a4a12;color:#ffe08a;letter-spacing:.02em}
+.slogoed{border:1px solid var(--s-line,var(--line));border-radius:12px;padding:12px;margin:0 0 14px}.slogorow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.slogoarrow{font-size:20px;opacity:.6}
+.slogopick{cursor:pointer;display:inline-block}.slogoerr{color:#ff9a9a;font-size:12.5px;margin-top:8px}.slogocard{margin-bottom:10px}
+.navct{display:inline-block;min-width:18px;padding:0 5px;margin-left:6px;border-radius:999px;background:var(--accent);color:#fff;font-size:11px;font-weight:700;text-align:center;line-height:18px}
 </style>
 
 <header class="band">
@@ -1123,11 +1132,11 @@ const NAV=[
  ['Schedule',[['matchup','Matchup'],['matchups','Head to Head'],['rounds','Round Schedule'],['bracket','Playoff Bracket']]],
  ['Rosters',[['rosters','Roster Summary'],['roster-changes','Roster Changes']]],
  ['Results',[['round-results','Round Results'],['standings','Standings']]],
- [null,[['commissioner','Commissioner']]],
+ [null,[['commissioner','Commissioner'],['logo-approvals','Logo approvals']]],
 ];
 function renderNav(){
   const cur0=(location.hash||'#home').slice(1);const cur={'game-log':'player-pool','team-log':'team-pool'}[cur0]||cur0; // logs open from the pools, so the pool stays highlighted
-  document.getElementById('nav').innerHTML=NAV.map(([g,items])=>`<div class="navgrp">${g?`<span class="lbl">${g}</span>`:''}${items.map(([h,l])=>`<a href="#${h}"${cur===h?' aria-current="page"':''}>${l}</a>`).join('')}</div>`).join('');
+  document.getElementById('nav').innerHTML=NAV.map(([g,items])=>`<div class="navgrp">${g?`<span class="lbl">${g}</span>`:''}${items.filter(([h])=>h!=='logo-approvals'||S.admin).map(([h,l])=>`<a href="#${h}"${cur===h?' aria-current="page"':''}>${l}${h==='logo-approvals'&&logoWaiting()?`<span class="navct" aria-label="${logoWaiting()} waiting">${logoWaiting()}</span>`:''}</a>`).join('')}</div>`).join('');
 }
 function dataNote(){
   if(S.dbOK===false)return `<div class="notice warn" style="margin-bottom:16px">League data (coaches, draft, rosters, results) shows once you sign in (Google or any email) and enter the league password from the commissioner (box at the bottom right). The rules, schedule and player pool are below.</div>`;
@@ -1419,6 +1428,72 @@ function vTeamLog(){
   const asOf=(TL._meta&&TL._meta.asOf)||'';
   return dataNote()+intro+pick+top+`<h3 style="margin-top:18px">Big Ten schedule projections</h3><p class="small muted" style="margin:0 0 8px">Proj OFF and Proj DEF are the unit's season projections adjusted for that opponent and home or away. Likely range covers about 8 games in 10.</p>${upT}
   <h3 style="margin-top:18px">Season summaries</h3>${sumT}<h3 style="margin-top:18px">Every game</h3>${seasonPick}<p class="small muted" style="margin:0 0 8px">Newest first. Offense: 10 + ${slopeTxt()} × (points scored − 74). Defense: 10 − ${slopeTxt()} × (points allowed − 74). Final scores from ESPN via sportsdataverse${asOf?', through '+esc(asOf):''}.</p>${logT}`}
+/* ===== Team logos =====
+   logos/{team}: approved logo (url), lock, removal; every member reads it, only the commissioner writes
+   (a coach may only clear his own url). logopending/{team}: a coach's upload waiting for approval, or a
+   rejection with reason; only that coach and the commissioner can read it. logoreports, logolog: commissioner only.
+   teamBadge() is the one place a team badge is drawn: approved logo (or the coach's own pending one) over the
+   initials badge, which shows again if the image fails to load. */
+const LOGO_MAX=2*1024*1024,LOGO_PX=256,LOGO_RE=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const LSUB={admin:false,own:null,ownUnsub:null};
+const canLogo=cid=>!!cid&&(S.admin||(ON_SITE&&myCid()===cid));
+function logoOf(cid){const p=(S.logoPend||{})[cid];if(myCid()===cid&&p&&p.status==='pending'&&LOGO_RE.test(p.url||''))return {url:p.url,pending:true};
+  const a=(S.logos||{})[cid];return a&&LOGO_RE.test(a.url||'')?{url:a.url,pending:false}:null}
+function teamBadge(cid,cls=''){const c=coachById(cid)||{};const L=logoOf(cid);
+  return `<span class="sava tbadge ${cls}" style="background:hsl(${hueOf((c.name||'')+(c.team||''))} 55% 38%)">${initials(c.team||c.name)}${L?`<img src="${L.url}" alt="" onerror="this.remove()">`:''}</span>`}
+function logoWaiting(){return Object.values(S.logoPend||{}).filter(p=>p&&p.status==='pending').length+(S.logoReports||[]).length}
+function ensureLogoSubs(){if(typeof db==='undefined'||!db)return;
+  if(S.admin&&!LSUB.admin){LSUB.admin=true;const bad=()=>{S.logoRules=false;render()};
+    db.collection('logopending').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=x.data());S.logoPend=m;S.logoRules=true;render()},bad);
+    db.collection('logoreports').onSnapshot(q=>{S.logoReports=q.docs.map(x=>({...x.data(),_id:x.id})).sort((a,b)=>(b.at||0)-(a.at||0));render()},bad);
+    db.collection('logolog').orderBy('at','desc').limit(200).onSnapshot(q=>{S.logoLog=q.docs.map(x=>x.data());render()},bad);return}
+  const m=myCid();if(S.admin||!m||LSUB.own===m)return;if(LSUB.ownUnsub)try{LSUB.ownUnsub()}catch(e){}LSUB.own=m;
+  LSUB.ownUnsub=db.doc('logopending/'+m).onSnapshot(s=>{S.logoPend={[m]:s.exists?s.data():null};render()},()=>{})}
+const lid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+function logoLogAdd(cid,act,note){return db.doc('logolog/'+lid()).set({cid,act,by:S.me||'',at:Date.now(),note:note||''}).catch(()=>{})}
+const whoName=uid=>{if(!uid)return 'Someone';const cid=Object.entries(S.links||{}).find(([c,u])=>u===uid)?.[0];return cid?coachName(cid):(S.names&&S.names[uid])||'A league member'};
+async function logoPrep(file){
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw 'Please choose a PNG, JPG or WebP image.';
+  if(file.size>LOGO_MAX)throw `That image is over 2 MB (${(file.size/1048576).toFixed(2)} MB). Please choose a smaller one.`;
+  const u=URL.createObjectURL(file);
+  try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no('That file could not be opened as an image.');i.src=u});
+    const s=Math.min(img.naturalWidth,img.naturalHeight);if(!s)throw 'That image is empty.';
+    const cv=document.createElement('canvas');cv.width=cv.height=LOGO_PX;const g=cv.getContext('2d');g.imageSmoothingQuality='high';
+    g.drawImage(img,(img.naturalWidth-s)/2,(img.naturalHeight-s)/2,s,s,0,0,LOGO_PX,LOGO_PX);
+    let d=cv.toDataURL('image/webp',.85);if(!d.startsWith('data:image/webp'))d=cv.toDataURL('image/png');if(d.length>400000)d=cv.toDataURL('image/jpeg',.85);return d}
+  finally{URL.revokeObjectURL(u)}}
+function logoEditor(cid){if(S.logoEd!==cid)return '';const a=(S.logos||{})[cid]||{},p=(S.logoPend||{})[cid];
+  if(a.locked&&!S.admin)return `<div class="slogoed"><div class="s2">The commissioner has locked logo uploads for this team.</div><button class="sghost" data-act="logoClose">Close</button></div>`;
+  const cur=logoOf(cid);
+  return `<div class="slogoed"><div class="slogorow"><div><div class="s2">Now</div>${teamBadge(cid,'lg')}</div>${S.logoDraft?`<div class="slogoarrow">→</div><div><div class="s2">New</div><span class="sava tbadge lg"><img src="${S.logoDraft}" alt="New logo preview"></span></div>`:''}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><label class="sghost slogopick">${S.logoDraft?'Choose a different image':'Choose image'}<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden></label>
+    ${S.logoDraft?`<button class="steal" data-act="logoSave">${S.admin?'Save':'Send for approval'}</button>`:''}
+    ${p&&p.status==='pending'&&!S.admin?`<button class="sghost" data-act="logoWithdraw">Withdraw pending logo</button>`:''}
+    ${a.url?`<button class="sghost" data-act="logoRemove" data-c="${esc(cid)}">Remove logo</button>`:''}
+    <button class="sghost" data-act="logoClose">Close</button></div>
+    ${S.logoErr?`<div class="slogoerr">${esc(S.logoErr)}</div>`:''}
+    <div class="s2" style="margin-top:8px">PNG, JPG or WebP up to 2 MB. It is cropped to a square from the center and shrunk to load fast. ${S.admin?'As commissioner, your save goes to Logo approvals like any other upload.':'Your new logo shows to everyone once the commissioner approves it; until then you see it with Awaiting approval.'}${cur?'':' Without a logo the team keeps its initials badge.'}</div></div>`}
+function logoHeadNote(cid){const own=myCid()===cid,p=(S.logoPend||{})[cid],a=(S.logos||{})[cid]||{};const bits=[];
+  if(own&&p&&p.status==='pending')bits.push('<span class="spill wait">Awaiting approval</span>');
+  if(canLogo(cid))bits.push(`<button class="slinkbtn" data-act="logoEdit" data-c="${esc(cid)}">${a.url||(own&&p&&p.status==='pending')?'Change logo':'Add logo'}</button>`);
+  if(a.url&&!own&&S.me)bits.push(`<button class="slinkbtn" data-act="logoReport" data-c="${esc(cid)}">Report logo</button>`);
+  let rej='';if(own&&p&&p.status==='rejected')rej=`<div class="slogoerr" style="margin:6px 0 0">Your logo was not approved${p.reason?`: ${esc(p.reason)}`:'.'} <button class="slinkbtn" data-act="logoDismiss">Dismiss</button></div>`;
+  return bits.length||rej?`<div class="slogonote">${bits.join(' ')}</div>${rej}`:''}
+function vLogos(){
+  if(!S.admin)return dataNote()+head('Logo approvals','')+'<div class="empty">Commissioner only.</div>';
+  const cs=S.cfg.coaches;const pend=Object.entries(S.logoPend||{}).filter(([c,p])=>p&&p.status==='pending'&&cs.some(x=>x.id===c));const rep=(S.logoReports||[]).filter(r=>cs.some(x=>x.id===r.cid));
+  const when=t=>t?new Date(t).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+  const rules=S.logoRules===false?`<div class="notice warn" style="margin-bottom:14px">Logo data could not be read. Paste the updated Firestore rules (they add logos, logopending, logoreports and logolog) in the Firebase console, then reload.</div>`:'';
+  const pendH=pend.length?pend.map(([c,p])=>`<div class="panel slogocard"><div class="slogorow"><div><div class="tiny muted">Now</div>${teamBadge(c,'lg')}</div><div class="slogoarrow">→</div><div><div class="tiny muted">New</div><span class="sava tbadge lg"><img src="${LOGO_RE.test(p.url||'')?p.url:''}" alt="Proposed logo"></span></div>
+    <div style="flex:1;min-width:180px"><strong>${esc(coachTeam(c)||coachName(c))}</strong> <span class="tiny muted">${esc(coachName(c))}</span><div class="tiny muted">Uploaded by ${esc(whoName(p.by))} · ${when(p.at)}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="pri" data-act="logoApprove" data-c="${esc(c)}">Approve</button><input id="lrr_${esc(c)}" placeholder="Reason (optional, the coach sees it)" maxlength="120" style="flex:1 1 180px"><button class="ghost" data-act="logoReject" data-c="${esc(c)}">Reject</button></div></div></div></div>`).join(''):'<p class="muted small">Nothing waiting.</p>';
+  const repH=rep.length?rep.map(r=>`<div class="panel slogocard"><div class="slogorow">${teamBadge(r.cid,'lg')}<div style="flex:1;min-width:180px"><strong>${esc(coachTeam(r.cid)||coachName(r.cid))}</strong><div class="tiny muted">Reported by ${esc(whoName(r.by))} · ${when(r.at)}</div>${r.reason?`<div class="small">“${esc(r.reason)}”</div>`:''}
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="ghost" data-act="logoKeep" data-id="${esc(r._id)}" data-c="${esc(r.cid)}">Keep logo</button><button class="pri" data-act="logoRemove" data-c="${esc(r.cid)}" data-id="${esc(r._id)}">Remove logo</button></div></div></div></div>`).join(''):'<p class="muted small">No reports.</p>';
+  const teams=`<div class="tw"><table><thead><tr><th>Team</th><th>Showing</th><th></th><th>Uploads</th></tr></thead><tbody>${cs.map(c=>{const a=(S.logos||{})[c.id]||{};return `<tr><td><span class="tbrow">${teamBadge(c.id,'xs')}<span><strong>${esc(c.team||c.name)}</strong> <span class="tiny muted">${esc(c.name)}</span></span></span></td><td>${a.url?'Logo':'Initials'}</td><td>${a.url?`<button class="ghost" data-act="logoRemove" data-c="${esc(c.id)}">Remove logo</button>`:''} <button class="ghost" data-act="logoEdit" data-c="${esc(c.id)}" data-go="1">Upload</button></td><td><button class="${a.locked?'pri':'ghost'}" data-act="logoLock" data-c="${esc(c.id)}">${a.locked?'Locked · unlock':'Lock uploads'}</button></td></tr>`}).join('')}</tbody></table></div>`;
+  const acts={upload:'Uploaded',approve:'Approved',reject:'Rejected',remove:'Removed',withdraw:'Withdrew',report:'Reported',keep:'Kept after report',lock:'Locked uploads',unlock:'Unlocked uploads'};
+  const logH=(S.logoLog||[]).length?`<div class="tw"><table><thead><tr><th>When</th><th>Team</th><th>Action</th><th>By</th><th>Note</th></tr></thead><tbody>${S.logoLog.slice(0,100).map(x=>`<tr><td class="small">${when(x.at)}</td><td>${esc(coachTeam(x.cid)||coachName(x.cid)||x.cid)}</td><td>${acts[x.act]||esc(x.act)}</td><td>${esc(whoName(x.by))}</td><td class="small">${esc(x.note||'')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted small">No logo activity yet.</p>';
+  return dataNote()+head('Logo approvals','New and changed team logos wait here until you approve them. Until then everyone else keeps seeing the team’s current logo or initials badge; the uploading coach sees his with Awaiting approval.')+rules+
+    `<h3>Waiting for approval (${pend.length})</h3>${pendH}<h3 style="margin-top:20px">Reported logos (${rep.length})</h3>${repH}<h3 style="margin-top:20px">Teams</h3>${teams}<h3 style="margin-top:20px">History</h3>${logH}`}
 function vPlayerPool(){
   const own=ownerMap();const f=S.poolF;const q=f.q.toLowerCase();const di=draftInfo();const done=draftDone();
   const st=f.st??(done?'avail':'');
@@ -1484,8 +1559,8 @@ function vBracket(){
   const b=bracket();const pl=plan(n);
   return dataNote()+head('Playoff Bracket',`${pl.q} teams, single elimination, ${byeTxt(bracketFor(pl.q).byes,bracketFor(pl.q).dbl)}, ${pl.gap?poRoundsTxt(pl)+' (every other round)':rangeTxt(pl.poStart,pl.poEnd)}, seeded by the standings (record, then the standings tiebreakers starting with total points). ${b.final?'Seeds are locked.':'Seeds below are projected from current standings.'}`)+
   `<div style="overflow-x:auto"><div class="bracket">${b.cols.map(c=>{const R=ROUNDS[c.n-1];return `<div class="col"><div class="chd"><div class="eyebrow">${poName(c.p,pl.pr)}</div><div class="tiny muted mono">${rangeTxt(c.from,c.to)} · ${fmtD(R.start)} – ${fmtD(ROUNDS[c.to-1].end)}</div></div><div class="cb">
-  ${c.games.filter(g=>g.a||g.b).map(g=>`<div class="bm">${[['a','sa'],['b','sb']].map(([s,sc])=>{const x=g[s];const w=g.w&&x&&g.w.id===x.id&&!g.bye;return `<div class="${w?'w':''}"><span><span class="sd">${x?.seed||''}</span>${x?.id?esc(coachName(x.id)):x?'<span class="muted">TBD</span>':'<span class="muted">Bye</span>'}</span><span class="mono">${g[sc]?r1(g[sc].total):''}</span></div>`}).join('')}</div>`).join('')}</div></div>`}).join('')}
-  <div class="col"><div class="chd"><div class="eyebrow">Champion</div></div><div class="cb"><div class="bm"><div class="${b.champ?'w':''}"><span>${b.champ?esc(coachName(b.champ)):'<span class="muted">To be decided</span>'}</span></div></div></div></div></div></div>`;
+  ${c.games.filter(g=>g.a||g.b).map(g=>`<div class="bm">${[['a','sa'],['b','sb']].map(([s,sc])=>{const x=g[s];const w=g.w&&x&&g.w.id===x.id&&!g.bye;return `<div class="${w?'w':''}"><span><span class="sd">${x?.seed||''}</span>${x?.id?teamBadge(x.id,'xs')+esc(coachName(x.id)):x?'<span class="muted">TBD</span>':'<span class="muted">Bye</span>'}</span><span class="mono">${g[sc]?r1(g[sc].total):''}</span></div>`}).join('')}</div>`).join('')}</div></div>`}).join('')}
+  <div class="col"><div class="chd"><div class="eyebrow">Champion</div></div><div class="cb"><div class="bm"><div class="${b.champ?'w':''}"><span>${b.champ?teamBadge(b.champ,'xs')+esc(coachName(b.champ)):'<span class="muted">To be decided</span>'}</span></div></div></div></div></div></div>`;
 }
 
 /* Roster Summary: dark app style team view (Team, Matchup, Available Players tabs) */
@@ -1511,7 +1586,7 @@ function slpRow(o){ // o:{k, slot, zone, i, edit, sel, pts, proj, act, actLab, a
 }
 function nameEditor(cid){if(!S.nameEdit)return '';const c=coachById(cid);return `<div class="panel" style="margin:-4px 0 12px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="flex:1 1 160px">Coach name<input id="myCoachName" value="${esc(c?.name||'')}" maxlength="40"></label><label class="f" style="flex:1 1 160px">Team name<input id="myTeamName" value="${esc(c?.team||'')}" maxlength="40"></label><button class="pri" data-act="myNamesSave">Save</button><button class="ghost" data-act="myNamesCancel">Cancel</button></div><p class="tiny muted" style="margin:6px 0 0">Shown to the whole league. Leave coach name blank to use your sign in name.</p></div>`}
 function claimBox(){if(!db||!S.me||!S.cfg.coaches.length)return '';const mine=myCid();
-  if(mine){const c=coachById(mine);return S.admin?`<div class="notice" style="margin-bottom:12px">You are the commissioner and the coach of <strong>${esc(c.team||c.name)}</strong>. Roster Summary opens on your team; you can still view and fix any team. <button class="ghost" data-act="myNames">Edit my names</button></div>${nameEditor(mine)}`:`<div class="notice" style="margin-bottom:12px">You are signed in as the coach of <strong>${esc(c.team||c.name)}</strong>. Set your starters and bench any time; each player locks when his own game tips off; make adds and drops on this page. <button class="ghost" data-act="myNames">Edit my names</button></div>${nameEditor(mine)}`}
+  if(mine){const c=coachById(mine);return S.admin?`<div class="notice" style="margin-bottom:12px">You are the commissioner and the coach of <strong>${esc(c.team||c.name)}</strong>. Roster Summary opens on your team; you can still view and fix any team. <button class="ghost" data-act="myNames">Edit my names</button>${logoWaiting()?` <a href="#logo-approvals"><strong>${logoWaiting()} logo item${logoWaiting()===1?'':'s'} waiting</strong></a>`:''}</div>${nameEditor(mine)}`:`<div class="notice" style="margin-bottom:12px">You are signed in as the coach of <strong>${esc(c.team||c.name)}</strong>. Set your starters and bench any time; each player locks when his own game tips off; make adds and drops on this page. <button class="ghost" data-act="myNames">Edit my names</button></div>${nameEditor(mine)}`}
   if(S.admin)return '';
   const open=S.cfg.coaches.filter(c=>!S.links[c.id]&&!c.joined);const started=(S.draft.picks||[]).length>0;const size=leagueSize()||EXPECTED;const spots=size?size-S.cfg.coaches.length:0;
   const mineJ=S.coachlu[S.me];if(mineJ&&mineJ.join&&!S.cfg.coaches.some(c=>c.id===mineJ.cid))return `<div class="notice warn" style="margin-bottom:12px">The league filled up before your spot was saved. Ask the commissioner to open another spot. <button class="ghost" data-act="joinCancel">Cancel my request</button></div>`;
@@ -1526,15 +1601,14 @@ function vRosters(){
   {const m=myCid();const mineOK=m&&cs.some(c=>c.id===m);if(!cs.some(c=>c.id===S.rosterView)||(mineOK&&S.rvAuto&&S.rosterView===S.rvAuto&&S.rosterView!==m)){S.rosterView=mineOK?m:cs[0].id;S.rvAuto=mineOK?null:S.rosterView}}
   if(!['matchup','team','players'].includes(S.slp.tab))S.slp.tab='team';
   const cid=S.rosterView,c=coachById(cid),tab=S.slp.tab,rn=S.slp.rd,R=ROUNDS[rn-1];
-  const hue=hueOf(c.name+c.team);
   const tabsDef=[['team','Team','◉'],['matchup','Matchup','⚔'],['players','Available Players','☰']]; // League tab removed: Standings (Results) covers it
   const header=`<div class="sbar"><span class="slg">${initials(S.cfg.name)}</span><span class="sbt">${esc(S.cfg.name)}</span><span class="sbs">2026–27 · ${leagueSize()||cs.length} team · Big Ten</span></div>`;
   const tabs=`<div class="stabs" role="tablist">${tabsDef.map(([k,l,ic])=>`<button role="tab" aria-selected="${tab===k}" class="stab${tab===k?' on':''}" data-act="slpTab" data-t="${k}"><span aria-hidden="true">${ic}</span> ${l}</button>`).join('')}</div>`;
   const rdSel=`<div class="srd"><button data-act="slpRd" data-d="-1" ${rn<=1?'disabled':''} aria-label="Previous round">‹</button><span>Rd. ${rn}</span><button data-act="slpRd" data-d="1" ${rn>=NROUNDS?'disabled':''} aria-label="Next round">›</button></div>`;
-  const teamHead=`<div class="shead"><span class="sava" style="background:hsl(${hue} 55% 38%)">${initials(c.team||c.name)}</span>
-    <div class="shn"><div class="sht">${esc(c.team||c.name)}</div><div class="s2">${esc(c.name)}</div></div>
+  const teamHead=`<div class="shead">${canLogo(cid)?`<button class="sbadgebtn" data-act="logoEdit" data-c="${esc(cid)}" title="Change team logo" aria-label="Change team logo">${teamBadge(cid)}</button>`:teamBadge(cid)}
+    <div class="shn"><div class="sht">${esc(c.team||c.name)}</div><div class="s2">${esc(c.name)}</div>${logoHeadNote(cid)}</div>
     <select id="slpTeam" class="ssel" aria-label="Team">${cs.map(x=>`<option value="${x.id}"${x.id===cid?' selected':''}>${esc(x.team||x.name)} · ${esc(x.name)}</option>`).join('')}</select>
-    ${canMove(cid)?`<button class="sicon" data-act="slpTab" data-t="players"><span aria-hidden="true">⇄</span><span>Waiver</span></button>`:''}</div>`;
+    ${canMove(cid)?`<button class="sicon" data-act="slpTab" data-t="players"><span aria-hidden="true">⇄</span><span>Waiver</span></button>`:''}</div>${logoEditor(cid)}`;
   let body='';
   if(tab==='team')body=slpTeam(cid,rn,R,rdSel);
   else if(tab==='matchup')body=slpMatchup(cid,rn,R,rdSel);
@@ -1583,10 +1657,10 @@ function slpMatchup(cid,rn,R,rdSel){
   const side=x=>{const lu=luOf(rd,x)||rosterOf(x);const sc=rd?.lineups?.[x]?scoreCoach(lrd,x):null;
     const live=sc&&liveOn(lrd,[...lu.starters,...lu.reserves,'T:'+lu.off,'T:'+lu.def]);const proj=sc?liveProj(sc,lrd,rn):lineupProj(lu,rn);
     const cc=coachById(x);return {cc,lu,sc,proj,live}};
-  const box=(X,w)=>`<div class="smu${w?' won':''}"><span class="sava sm" style="background:hsl(${hueOf(X.cc.name+X.cc.team)} 55% 38%)">${initials(X.cc.team||X.cc.name)}</span><div class="shn"><div class="sht">${esc(X.cc.team||X.cc.name)}</div><div class="s2">${esc(X.cc.name)}</div></div><div class="smus"><div class="snumbig">${X.sc?r1(X.sc.total).toFixed(1):'—'}</div><div class="s2">${X.live?'<span class="slive">LIVE</span> ':''}Proj ${X.proj.toFixed(1)}</div></div></div>`;
+  const box=(X,w)=>`<div class="smu${w?' won':''}">${teamBadge(X.cc.id,'sm')}<div class="shn"><div class="sht">${esc(X.cc.team||X.cc.name)}</div><div class="s2">${esc(X.cc.name)}</div></div><div class="smus"><div class="snumbig">${X.sc?r1(X.sc.total).toFixed(1):'—'}</div><div class="s2">${X.live?'<span class="slive">LIVE</span> ':''}Proj ${X.proj.toFixed(1)}</div></div></div>`;
   const list=X=>X.lu.starters.map(p=>{const oj=X.sc?X.sc.rows.findIndex(y=>y.pid===p&&y.out):-1;const osr=oj>=0?X.sc.rows[oj+1]:null;if(osr&&osr.in){const sp=P()[osr.pid],op=P()[p];return `<div class="smi"><span><span class="ssub in">IN</span> ${sp?esc(sp.name)+jnTag(osr.pid):esc(osr.pid)} <span class="s2">${sp?sp.team:''} · bench, for ${esc(op?op.name:p)}</span></span><span class="snum">${osr.fp.toFixed(1)}</span></div>`}const row=X.sc?.rows.find(y=>y.pid===p&&!y.out);const pl=P()[p];const lg=lrd&&lrd._live&&lrd._live[p];const ofl=hasLine(((rd||{}).stats||{})[p]);return `<div class="smi"><span>${pl?esc(pl.name)+jnTag(p):esc(p)} <span class="s2">${pl?pl.team:''}</span>${lg?` <span class="slive${lg.state==='post'?' done':''}">${lg.state==='post'?'Final':'LIVE'}</span>`:ofl?' <span class="slive done">Final</span>':''}</span><span class="snum">${row&&!row.pending?row.fp.toFixed(1):(ofl||(lg&&lg.state==='post'))&&!(+(((lrd||{}).stats||{})[p]||{}).min)?'<span class="s2">Did not play</span> 0.0':muWait(Date.now()<pTip(p,rn),lg,gp(p,rn)?.mean??pj(p)?.fpg??0)}</span></div>`}).join('')+[['O',X.lu.off],['D',X.lu.def]].filter(x=>x[1]).map(([t,k])=>{const done=X.sc&&(((lrd||{}).teams||{})[k]||{}).pf!=null&&(((lrd||{}).teams||{})[k]||{}).pf!=='';const lg=lrd&&lrd._live&&lrd._live['T:'+k];const oft=((((rd||{}).teams||{})[k]||{}).pf??'')!=='';return `<div class="smi"><span>${T[k].n} ${t==='O'?'OFF':'DEF'}${lg?` <span class="slive${lg.state==='post'?' done':''}">${lg.state==='post'?'Final':'LIVE'}</span>`:oft?' <span class="slive done">Final</span>':''}</span><span class="snum">${done?(t==='O'?X.sc.off:X.sc.def).toFixed(1):muWait(Date.now()<(teamGameInRound(k,rn)?tipAt(teamGameInRound(k,rn)).ts:Infinity),lg,gu(t,k,rn)?.mean??(t==='O'?TPROJ[k].ofp:TPROJ[k].dfp))}</span></div>`}).join('');
   /* Team label above each lineup: shown on phones, where the two lineups stack under the two score boxes. */
-  const lab=X=>`<div class="smlab"><span class="sava xs" style="background:hsl(${hueOf(X.cc.name+X.cc.team)} 55% 38%)">${initials(X.cc.team||X.cc.name)}</span><span class="smlt">${esc(X.cc.team||X.cc.name)}</span><span class="snum">${X.sc?r1(X.sc.total).toFixed(1):'—'}</span></div>`;
+  const lab=X=>`<div class="smlab">${teamBadge(X.cc.id,'xs')}<span class="smlt">${esc(X.cc.team||X.cc.name)}</span><span class="snum">${X.sc?r1(X.sc.total).toFixed(1):'—'}</span></div>`;
   const game=(a,b,full)=>{const A=side(a),B=side(b);const win=A.sc&&B.sc&&rd?.final?decide(A.sc,B.sc):0;
     return {live:A.live||B.live,html:`<div class="smug">${box(A,win>0)}<span class="svs">vs</span>${box(B,win<0)}</div>${full?`<div class="smug2"><div>${lab(A)}${list(A)}</div><div>${lab(B)}${list(B)}</div></div>`:''}`}};
   let mine='',live=false;
@@ -1609,7 +1683,7 @@ function vMatchupPage(){
 }
 function slpLeague(cid){
   const st=ready()?standings():{rows:S.cfg.coaches.map(c=>({id:c.id,w:0,l:0,t:0,g:0,avg:0}))};
-  return `<div class="ssec" style="margin:4px 0 8px">League</div>${st.rows.map((x,i)=>{const cc=coachById(x.id);return `<button class="sleague${x.id===cid?' on':''}" data-act="slpTeamGo" data-c="${x.id}"><span class="srk">${i+1}</span><span class="sava sm" style="background:hsl(${hueOf(cc.name+cc.team)} 55% 38%)">${initials(cc.team||cc.name)}</span><span class="shn"><span class="sht">${esc(cc.team||cc.name)}</span><span class="s2">${esc(cc.name)}</span></span><span class="snum">${x.w}-${x.l}${x.t?'-'+x.t:''}</span><span class="snum s2">${x.g?x.avg.toFixed(1):'—'}</span></button>`}).join('')}<p class="s2" style="margin:8px 0 0">Record, then average points per round. Tap a team to view it.</p>`;
+  return `<div class="ssec" style="margin:4px 0 8px">League</div>${st.rows.map((x,i)=>{const cc=coachById(x.id);return `<button class="sleague${x.id===cid?' on':''}" data-act="slpTeamGo" data-c="${x.id}"><span class="srk">${i+1}</span>${teamBadge(x.id,'sm')}<span class="shn"><span class="sht">${esc(cc.team||cc.name)}</span><span class="s2">${esc(cc.name)}</span></span><span class="snum">${x.w}-${x.l}${x.t?'-'+x.t:''}</span><span class="snum s2">${x.g?x.avg.toFixed(1):'—'}</span></button>`}).join('')}<p class="s2" style="margin:8px 0 0">Record, then average points per round. Tap a team to view it.</p>`;
 }
 /* FP per game this season (2026-27) from the game log (players) and team log (offense, defense). */
 let CURC=null,CURSRC=null;function curReady(t){if(t==='P'){if(!GL)loadGL();return !!GL}if(!TL)loadTL();return !!TL}
@@ -1726,7 +1800,7 @@ function boxTable(rd,cid,ed,rn){
 function standingsTable(st,limit){
   const pl=plan(leagueSize());const rows=limit?st.rows.slice(0,limit):st.rows;
   return `<div class="tw"><table><thead><tr><th class="n">#</th><th>Coach</th><th class="n">W</th><th class="n">L</th>${st.rows.some(r=>r.t)?'<th class="n">T</th>':''}<th class="n">Pct</th><th class="n">${st.early?'Round 1 pts':'Total pts'}</th><th class="n">Pts allowed</th><th>Playoffs</th></tr></thead><tbody>
-  ${rows.map((r,i)=>`<tr><td class="n">${i+1}</td><td><strong>${esc(coachName(r.id))}</strong> <span class="small muted">${esc(coachTeam(r.id))}</span></td><td class="n">${r.w}</td><td class="n">${r.l}</td>${st.rows.some(x=>x.t)?`<td class="n">${r.t}</td>`:''}<td class="n">${r.g?r.pct.toFixed(3).replace(/^0/,''):'—'}</td><td class="n">${r1(st.early?r.sofar:r.pf).toFixed(1)}</td><td class="n">${r.g?r1(r.pa).toFixed(1):'—'}</td><td>${r.coin?'<span class="pill warn" title="Tied on record, total points, head to head and points allowed: the commissioner decides by coin flip">coin flip</span> ':''}${i<pl.q?`<span class="pill ${st.played>=pl.reg?'ok':'acc'}">${st.played>=pl.reg?'Seed '+(i+1):'In'}</span>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+  ${rows.map((r,i)=>`<tr><td class="n">${i+1}</td><td><span class="tbrow">${teamBadge(r.id,'xs')}<span><strong>${esc(coachName(r.id))}</strong> <span class="small muted">${esc(coachTeam(r.id))}</span></span></span></td><td class="n">${r.w}</td><td class="n">${r.l}</td>${st.rows.some(x=>x.t)?`<td class="n">${r.t}</td>`:''}<td class="n">${r.g?r.pct.toFixed(3).replace(/^0/,''):'—'}</td><td class="n">${r1(st.early?r.sofar:r.pf).toFixed(1)}</td><td class="n">${r.g?r1(r.pa).toFixed(1):'—'}</td><td>${r.coin?'<span class="pill warn" title="Tied on record, total points, head to head and points allowed: the commissioner decides by coin flip">coin flip</span> ':''}${i<pl.q?`<span class="pill ${st.played>=pl.reg?'ok':'acc'}">${st.played>=pl.reg?'Seed '+(i+1):'In'}</span>`:''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function vStandings(){
   if(!ready())return dataNote()+head('Standings','')+noCoaches();
@@ -1840,11 +1914,12 @@ function seasonPanel(){
    <p class="small" style="margin:10px 0 0">${formatSummary(pl,n)}</p>
    <p class="tiny muted" style="margin:6px 0 0">${q===8?'An':'A'} ${q} team bracket${byes?` with ${byes} bye${byes>1?'s':''}`:''} takes ${pr} round${pr>1?'s':''}, one round per matchup. ${so.gap?`Every other round: an off round comes before each playoff round, so the regular season and each playoff round are final before the next playoff lineup is due.`:`Back to back: playoffs start the round right after the regular season, and playoff rounds overlap like regular rounds.`} ${gapOK(n)?'':`Every other round needs the season to end by Round ${PO_END[1]}, which a ${pr} round bracket cannot do. `}${regChoices(n,so.gap).length<3?`Only ${regChoices(n,so.gap).join(' or ')} regular season rounds keep the finish between Round ${PO_END[0]} and ${PO_END[1]}.`:''}</p></div>`;
 }
-const VIEWS={'game-log':vGameLog,'team-log':vTeamLog,'home':vHome,'draft-board':vDraftBoard,'player-pool':vPlayerPool,'team-pool':vTeamPool,'matchup':vMatchupPage,'matchups':vMatchups,'rounds':vRounds,'bracket':vBracket,'rosters':vRosters,'roster-changes':vChanges,'round-results':vResults,'standings':vStandings,'commissioner':vCommish};
+const VIEWS={'logo-approvals':vLogos,'game-log':vGameLog,'team-log':vTeamLog,'home':vHome,'draft-board':vDraftBoard,'player-pool':vPlayerPool,'team-pool':vTeamPool,'matchup':vMatchupPage,'matchups':vMatchups,'rounds':vRounds,'bracket':vBracket,'rosters':vRosters,'roster-changes':vChanges,'round-results':vResults,'standings':vStandings,'commissioner':vCommish};
 function previewBar(){const c=coachById(S.preview);return `<div class="notice" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:var(--accent)"><span><strong>Previewing as ${esc(c?.team||'')} · ${esc(c?.name||'')}.</strong> This is what that coach sees. Changes you make here are not saved.</span><button data-act="previewExit">Exit preview</button></div>`}
 function startPreview(cid){S.preview=cid;S.prevArr=null;S.admin=false;S.lineupSel=null;S.rosterView=cid;S.slp=null;const w=document.getElementById('who');if(w)w.textContent='Previewing as coach';location.hash='#rosters';render()}
 function endPreview(){S.preview=null;S.prevArr=null;S.admin=S.realAdmin;S.lineupSel=null;const w=document.getElementById('who');if(w)w.textContent=S.admin?'Commissioner view':'';location.hash='#commissioner';render()}
 function render(){
+  try{ensureLogoSubs()}catch(e){}
   const key=(location.hash||'#home').slice(1);const fn=VIEWS[key]||vHome;
   const act=document.activeElement;const aid=act&&act.id;const sel=act&&act.selectionStart;
   document.getElementById('view').innerHTML=(S.preview?previewBar():'')+fn();
@@ -1869,6 +1944,23 @@ V.addEventListener('click',async e=>{
   if(a==='glog'){S.glP=b.dataset.p;S.glFrom=b.dataset.from||null;if(location.hash==='#game-log')render();return}
   if(a==='tlog'){S.tlK=b.dataset.t;S.tlFrom=b.dataset.from||null;if(location.hash==='#team-log')render();return}
   if(a==='tlBack'){const f=S.tlFrom||'team-pool';S.tlFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash='#'+f;return}
+  if(a==='logoEdit'){const c=b.dataset.c;S.logoEd=c;S.logoDraft=null;S.logoErr='';if(b.dataset.go){S.rosterView=c;S.rvAuto=null;S.slp=null;location.hash='#rosters'}render();return}
+  if(a==='logoClose'){S.logoEd=null;S.logoDraft=null;S.logoErr='';render();return}
+  if(a==='logoSave'){const c=S.logoEd,d=S.logoDraft;if(!c||!d)return;try{await db.doc('logopending/'+c).set({url:d,by:S.me||'',at:Date.now(),status:'pending'});logoLogAdd(c,'upload');S.logoPend={...(S.logoPend||{}),[c]:{url:d,by:S.me,at:Date.now(),status:'pending'}};S.logoEd=null;S.logoDraft=null;toast(S.admin?'Logo saved to Logo approvals.':'Logo sent to the commissioner for approval.')}catch(e){console.error(e);S.logoErr='Could not save the logo. '+(String(e).includes('ermission')?'The commissioner needs to paste the updated Firestore rules, or uploads are locked for this team.':'Check your connection and try again.')}render();return}
+  if(a==='logoWithdraw'){const c=S.logoEd||myCid();try{await db.doc('logopending/'+c).delete();logoLogAdd(c,'withdraw');toast('Pending logo withdrawn.')}catch(e){toast('Could not withdraw it. Try again.')}render();return}
+  if(a==='logoDismiss'){const c=myCid();try{await db.doc('logopending/'+c).delete()}catch(e){}render();return}
+  if(a==='logoRemove'){const c=b.dataset.c,id=b.dataset.id;if(!confirm(`Remove the logo for ${coachTeam(c)||coachName(c)}? The initials badge comes back.`))return;
+    try{await db.doc('logos/'+c).set({url:'',removedBy:S.me||'',removedAt:Date.now()},{merge:true});logoLogAdd(c,'remove',id?'after a report':'');
+      if(S.admin)for(const r of (S.logoReports||[]).filter(r=>r.cid===c))await db.doc('logoreports/'+r._id).delete().catch(()=>{});
+      S.logos={...(S.logos||{}),[c]:{...((S.logos||{})[c]||{}),url:''}};toast('Logo removed.')}catch(e){console.error(e);toast('Could not remove the logo. Try again.')}render();return}
+  if(a==='logoReport'){const c=b.dataset.c;const why=prompt(`Report the logo for ${coachTeam(c)||coachName(c)} to the commissioner? Add a short reason if you like.`,'');if(why===null)return;
+    try{await db.doc('logoreports/'+lid()).set({cid:c,by:S.me||'',at:Date.now(),reason:String(why).slice(0,200)});logoLogAdd(c,'report',String(why).slice(0,200));toast('Thanks. The commissioner will take a look.')}catch(e){toast('Could not send the report. Try again.')}return}
+  if(a==='logoApprove'){const c=b.dataset.c,p=(S.logoPend||{})[c];if(!p||!LOGO_RE.test(p.url||''))return;
+    try{await db.doc('logos/'+c).set({url:p.url,by:p.by||'',at:p.at||Date.now(),approvedBy:S.me||'',approvedAt:Date.now()},{merge:true});await db.doc('logopending/'+c).delete();logoLogAdd(c,'approve');toast('Logo approved.')}catch(e){console.error(e);toast('Could not approve. Try again.')}render();return}
+  if(a==='logoReject'){const c=b.dataset.c,p=(S.logoPend||{})[c]||{};const why=(document.getElementById('lrr_'+c)?.value||'').trim().slice(0,120);
+    try{await db.doc('logopending/'+c).set({status:'rejected',reason:why,by:p.by||'',at:Date.now()});logoLogAdd(c,'reject',why);toast('Logo rejected. The team keeps its current badge.')}catch(e){console.error(e);toast('Could not reject. Try again.')}render();return}
+  if(a==='logoKeep'){try{await db.doc('logoreports/'+b.dataset.id).delete();logoLogAdd(b.dataset.c,'keep')}catch(e){toast('Could not update. Try again.')}render();return}
+  if(a==='logoLock'){const c=b.dataset.c,lk=!((S.logos||{})[c]||{}).locked;try{await db.doc('logos/'+c).set({locked:lk},{merge:true});logoLogAdd(c,lk?'lock':'unlock');toast(lk?'Logo uploads locked for this team.':'Logo uploads unlocked.')}catch(e){toast('Could not update. Try again.')}render();return}
   if(a==='glBack'){const f=S.glFrom||'player-pool';S.glFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash='#'+f;return}
   if(a==='joinLeague'){if(!db||!S.me)return;if((S.draft.picks||[]).length){toast('The draft has started, so new coaches cannot join.');return}const t=document.getElementById('joinTeam').value.trim().slice(0,40),n=document.getElementById('joinName').value.trim().slice(0,40);if(!t){toast('Give your team a name.');return}
     const size=leagueSize()||EXPECTED;if(size&&S.cfg.coaches.length>=size){toast('The league is full.');render();return}const prev=S.coachlu[S.me]||{};const doc={...prev,join:true,cid:'j_'+S.me,name:n,team:t,claimedAt:Date.now(),hist:[]};S.coachlu={...S.coachlu,[S.me]:doc};refreshNames();S.rosterView=doc.cid;render();await write(()=>db.doc('coachlu/'+S.me).set(doc),`Welcome, ${t} joined the league`);return}
@@ -1962,7 +2054,7 @@ V.addEventListener('change',async e=>{
   if(t.id==='dType'){if(db)await saveCfg({draftType:t.value},`Draft type: ${t.value==='snake'?'snake':'straight (NFL-style)'}`);return}
   if(t.id==='sGap'){S.sd={...(S.sd||{}),poGap:t.value==='1'};render();return}if(t.id==='sReg'){S.sd={...(S.sd||{}),reg:+t.value};render();return}
   if(t.id==='pteam'){S.poolF.team=t.value;render()} if(t.id==='ppos'){S.poolF.pos=t.value;render()} if(t.id==='pst'){S.poolF.st=t.value;render()} if(t.id==='tptype'){S.tpType=t.value;render()}
-    if(t.id==='tpst'){S.tpSt=t.value;render()} if(t.id==='glsel'){S.glP=t.value;render()} if(t.id==='glseason'){S.glSeason=t.value;render()} if(t.id==='tlsel'){S.tlK=t.value;render()} if(t.id==='tlseason'){S.tlSeason=t.value;render()} if(t.id==='dTeam'){S.dTeam=t.value;render()} 
+    if(t.id==='tpst'){S.tpSt=t.value;render()} if(t.id==='glsel'){S.glP=t.value;render()} if(t.id==='glseason'){S.glSeason=t.value;render()} if(t.id==='tlsel'){S.tlK=t.value;render()} if(t.id==='tlseason'){S.tlSeason=t.value;render()} if(t.id==='logoFile'){const f=t.files&&t.files[0];if(f)logoPrep(f).then(d=>{S.logoDraft=d;S.logoErr='';render()}).catch(e=>{S.logoDraft=null;S.logoErr=String(e);render()})} if(t.id==='dTeam'){S.dTeam=t.value;render()} 
   if(t.id==='mvC'){S.mv={c:t.value,drop:'',add:''};render()}
   if(t.id==='mvD'){S.mv.drop=t.value;S.mv.add='';render()}
   if(t.id==='mvA'){S.mv.add=t.value}
@@ -2129,6 +2221,7 @@ setInterval(()=>{const el=document.getElementById('pickClock');if(!el)return;con
   db.doc('league/injuries').onSnapshot(s=>{const v=s.exists?s.data():{};S.inj=structuredClone(v.players||{});S.injAsOf=v.asOf||null;render()},()=>{});
   db.doc('league/links').onSnapshot(s=>{LINKSRAW=s.exists?{...(s.data().map||{})}:{};computeLinks();refreshNames();loadNames();render()},()=>{});
   db.collection('coachlu').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=structuredClone(x.data()));S.coachlu=m;computeLinks();refreshNames();loadNames();render()},()=>{});
+  db.collection('logos').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=x.data());S.logos=m;render()},()=>{});
   db.doc('league/tips').onSnapshot(s=>{S.tips=s.exists?{...(s.data().times||{})}:{};render()},()=>{});
   db.doc('league/espn').onSnapshot(s=>{S.espn=s.exists?s.data():null;setTimeout(livePoll,500)},()=>{});
   db.collection('players').onSnapshot(q=>{S.extra=q.docs.map(x=>({...x.data()}));done('players',q);render()},err('players'));
