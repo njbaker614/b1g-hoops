@@ -1179,18 +1179,18 @@ const NAV=[
  ['Schedule',[['matchup','Matchup'],['matchups','Head to Head'],['rounds','Round Schedule'],['bracket','Playoff Bracket']]],
  ['Rosters',[['rosters','Roster Summary'],['roster-changes','Roster Changes']]],
  ['Results',[['round-results','Round Results'],['standings','Standings']]],
- [null,[['commissioner','Commissioner'],['scoring','Scoring Settings'],['logo-approvals','Logo approvals']]],
+ ['Settings',[['profile','My Profile'],['commissioner','League Setup'],['scoring','Scoring Settings'],['logo-approvals','Team Logo Approval']]],
 ];
 function renderNav(){
   const cur0=(location.hash||'#home').slice(1);const cur={'game-log':'player-pool','team-log':'team-pool'}[cur0]||cur0; // logs open from the pools, so the pool stays highlighted
-  document.getElementById('nav').innerHTML=NAV.map(([g,items])=>`<div class="navgrp">${g?`<span class="lbl">${g}</span>`:''}${items.filter(([h])=>h!=='logo-approvals'||S.admin).map(([h,l])=>`<a href="#${h}"${cur===h?' aria-current="page"':''}>${l}${h==='logo-approvals'&&logoWaiting()?`<span class="navct" aria-label="${logoWaiting()} waiting">${logoWaiting()}</span>`:''}</a>`).join('')}</div>`).join('');
+  document.getElementById('nav').innerHTML=NAV.map(([g,items])=>`<div class="navgrp">${g?`<span class="lbl">${g}</span>`:''}${items.filter(([h])=>!['logo-approvals','commissioner','scoring'].includes(h)||S.admin).map(([h,l])=>`<a href="#${h}"${cur===h?' aria-current="page"':''}>${l}${h==='logo-approvals'&&logoWaiting()?`<span class="navct" aria-label="${logoWaiting()} waiting">${logoWaiting()}</span>`:''}</a>`).join('')}</div>`).join('');
 }
 function dataNote(){
   if(S.dbOK===false)return `<div class="notice warn" style="margin-bottom:16px">League data (coaches, draft, rosters, results) shows once you sign in (Google or any email) and enter the league password from the commissioner (box at the bottom right). The rules, schedule and player pool are below.</div>`;
   if(S.dbOK&&!S.loaded)return `<div class="notice" style="margin-bottom:16px" id="loadNote">Loading league data…</div>`;
   return '';
 }
-function noCoaches(){const n=S.cfg.coaches.length,e=leagueSize();const go=' on the <a href="#commissioner">Commissioner</a> page';
+function noCoaches(){const n=S.cfg.coaches.length,e=leagueSize();const go=' on the <a href="#commissioner">League Setup</a> page';
   if(!e)return `<div class="empty"><strong>League size not set</strong>${S.admin?`First set how many teams (4, 6, 8, 10 or 12) the league will have${go}. The season format and coaches come next.`:'The commissioner is still setting up the league. Check back soon.'}</div>`;
   if(!playoffTeams())return `<div class="empty"><strong>Playoff field not set</strong>${S.admin?`Choose how many teams make the playoffs${go}.`:'The commissioner is still setting up the league. Check back soon.'}</div>`;
   return `<div class="empty"><strong>${n} of ${e} coaches added</strong>${S.admin?`Add ${e-n} more coach${e-n===1?'':'es'}${go} to unlock the draft and schedule.`:'The commissioner is still adding coaches. Check back soon.'}</div>`}
@@ -1228,7 +1228,7 @@ function vHome(){
     <li>On the <a href="#rounds">Round Schedule</a>, a team's players and units score only in the game where that team's name is bold. A team can appear twice in a round's date window, but only its bold game counts.</li>
     <li>Standings go by win-loss record. Ties in record are broken by total points scored, then head to head record between the tied teams (combined record if three or more are tied), then fewest total points allowed, then a coin flip by the commissioner.</li>
     <li><strong>Joining the league:</strong> sign in with Google or any email, then open the commissioner's invite link or enter the league password. Type your team name and coach name and tap Join the league. Only league members can see coaches, rosters, the draft and results.</li>
-    <li><strong>Team and coach names</strong> can be changed any time on the Roster Summary with Edit my names. The commissioner can rename any team.</li>
+    <li><strong>Your name, team name, team logo and email</strong> are set on <a href="#profile">My Profile</a> under Settings, any time. Team logos show once the commissioner approves them. The commissioner can rename any team.</li>
    </ol></section>
    <section><h3>Draft & rosters</h3><ol>
     <li>Every roster holds five starters (any position), two reserves, one team offense and one team defense. Offense and defense can come from different schools, such as Purdue offense with Indiana defense.</li>
@@ -1320,7 +1320,7 @@ function vDraftBoard(){
       ${picks.length&&S.admin?'<div class="row" style="margin:8px 0 0;justify-content:flex-end"><button data-act="undoPick">Undo last pick</button></div>':''}
       ${need.P===0?`<div class="notice" style="margin-bottom:8px"><strong>Must pick:</strong> ${coachName(cid)} has all 7 players, so only ${need.O&&need.D?'team offenses and defenses':need.O?'team offenses':'team defenses'} are left to pick.</div>`:''}${draftTable(draftItems(need),true,S.picking||(coachTurn&&paused))}${coachTurn?myDraftList(mineC):''}${pickConfirmBar(S.picking||paused&&coachTurn,coachTurn?'':coachName(cid))}</div>`;
   }else if(S.admin&&picks.length>=total){tools=`<div class="notice">Draft complete. Make roster moves on the <a href="#rosters">Roster Summary</a>. <button class="ghost" data-act="undoPick">Undo last pick</button></div>`}
-  return dataNote()+(draftWhen()?`<div class="notice" style="margin-bottom:12px">Draft scheduled for <strong>${fmtDraft(draftWhen())}</strong>.</div>`:'')+head('Draft Board',`${DRN()} round ${draftTypeName()} draft, ${total} picks, ${secTxt()}. ${picks.length>=total?'The draft is complete.':picks.length?`${picks.length} of ${total} picks made.`:'Draft order is set on the Commissioner page.'}`)+`<div class="stack">${setupBar}${fixBox}${clockBox}${tools}<div style="overflow-x:auto">${grid}</div></div>`;
+  return dataNote()+(draftWhen()?`<div class="notice" style="margin-bottom:12px">Draft scheduled for <strong>${fmtDraft(draftWhen())}</strong>.</div>`:'')+head('Draft Board',`${DRN()} round ${draftTypeName()} draft, ${total} picks, ${secTxt()}. ${picks.length>=total?'The draft is complete.':picks.length?`${picks.length} of ${total} picks made.`:'Draft order is set on the League Setup page.'}`)+`<div class="stack">${setupBar}${fixBox}${clockBox}${tools}<div style="overflow-x:auto">${grid}</div></div>`;
 }
 function myDraftList(cid){const r=draftRoster(cid,S.draft.picks||[]);const it=[...r.starters,...r.reserves].map(id=>`<li>${esc(P()[id]?.name||id)}${jnTag(id)} <span class="tiny muted">${P()[id]?.team||''}</span></li>`);
   if(r.off)it.push(`<li>${esc(T[r.off].n)} offense</li>`);if(r.def)it.push(`<li>${esc(T[r.def].n)} defense</li>`);
@@ -1515,7 +1515,7 @@ function logoEditor(cid){if(S.logoEd!==cid)return '';const a=(S.logos||{})[cid]|
     ${a.url?`<button class="sghost" data-act="logoRemove" data-c="${esc(cid)}">Remove logo</button>`:''}
     <button class="sghost" data-act="logoClose">Close</button></div>
     ${S.logoErr?`<div class="slogoerr">${esc(S.logoErr)}</div>`:''}
-    <div class="s2" style="margin-top:8px">PNG, JPG or WebP up to 2 MB. It is cropped to a square from the center and shrunk to load fast. ${S.admin?'As commissioner, your save goes to Logo approvals like any other upload.':'Your new logo shows to everyone once the commissioner approves it; until then you see it with Awaiting approval.'}${cur?'':' Without a logo the team keeps its initials badge.'}</div></div>`}
+    <div class="s2" style="margin-top:8px">PNG, JPG or WebP up to 2 MB. It is cropped to a square from the center and shrunk to load fast. ${S.admin?'As commissioner, your save goes to Team Logo Approval like any other upload.':'Your new logo shows to everyone once the commissioner approves it; until then you see it with Awaiting approval.'}${cur?'':' Without a logo the team keeps its initials badge.'}</div></div>`}
 function logoHeadNote(cid){const own=myCid()===cid,p=(S.logoPend||{})[cid],a=(S.logos||{})[cid]||{};const bits=[];
   if(own&&p&&p.status==='pending')bits.push('<span class="spill wait">Awaiting approval</span>');
   if(canLogo(cid))bits.push(`<button class="slinkbtn" data-act="logoEdit" data-c="${esc(cid)}">${a.url||(own&&p&&p.status==='pending')?'Change logo':'Add logo'}</button>`);
@@ -1523,7 +1523,7 @@ function logoHeadNote(cid){const own=myCid()===cid,p=(S.logoPend||{})[cid],a=(S.
   let rej='';if(own&&p&&p.status==='rejected')rej=`<div class="slogoerr" style="margin:6px 0 0">Your logo was not approved${p.reason?`: ${esc(p.reason)}`:'.'} <button class="slinkbtn" data-act="logoDismiss">Dismiss</button></div>`;
   return bits.length||rej?`<div class="slogonote">${bits.join(' ')}</div>${rej}`:''}
 function vLogos(){
-  if(!S.admin)return dataNote()+head('Logo approvals','')+'<div class="empty">Commissioner only.</div>';
+  if(!S.admin)return dataNote()+head('Team Logo Approval','')+'<div class="empty">Commissioner only.</div>';
   const cs=S.cfg.coaches;const pend=Object.entries(S.logoPend||{}).filter(([c,p])=>p&&p.status==='pending'&&cs.some(x=>x.id===c));const rep=(S.logoReports||[]).filter(r=>cs.some(x=>x.id===r.cid));
   const when=t=>t?new Date(t).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
   const rules=S.logoRules===false?`<div class="notice warn" style="margin-bottom:14px">Logo data could not be read. Paste the updated Firestore rules (they add logos, logopending, logoreports and logolog) in the Firebase console, then reload.</div>`:'';
@@ -1535,7 +1535,7 @@ function vLogos(){
   const teams=`<div class="tw"><table><thead><tr><th>Team</th><th>Showing</th><th></th><th>Uploads</th></tr></thead><tbody>${cs.map(c=>{const a=(S.logos||{})[c.id]||{};return `<tr><td><span class="tbrow">${teamBadge(c.id,'xs')}<span><strong>${esc(c.team||c.name)}</strong> <span class="tiny muted">${esc(c.name)}</span></span></span></td><td>${a.url?'Logo':'Initials'}</td><td>${a.url?`<button class="ghost" data-act="logoRemove" data-c="${esc(c.id)}">Remove logo</button>`:''} <button class="ghost" data-act="logoEdit" data-c="${esc(c.id)}" data-go="1">Upload</button></td><td><button class="${a.locked?'pri':'ghost'}" data-act="logoLock" data-c="${esc(c.id)}">${a.locked?'Locked · unlock':'Lock uploads'}</button></td></tr>`}).join('')}</tbody></table></div>`;
   const acts={upload:'Uploaded',approve:'Approved',reject:'Rejected',remove:'Removed',withdraw:'Withdrew',report:'Reported',keep:'Kept after report',lock:'Locked uploads',unlock:'Unlocked uploads'};
   const logH=(S.logoLog||[]).length?`<div class="tw"><table><thead><tr><th>When</th><th>Team</th><th>Action</th><th>By</th><th>Note</th></tr></thead><tbody>${S.logoLog.slice(0,100).map(x=>`<tr><td class="small">${when(x.at)}</td><td>${esc(coachTeam(x.cid)||coachName(x.cid)||x.cid)}</td><td>${acts[x.act]||esc(x.act)}</td><td>${esc(whoName(x.by))}</td><td class="small">${esc(x.note||'')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted small">No logo activity yet.</p>';
-  return dataNote()+head('Logo approvals','New and changed team logos wait here until you approve them. Until then everyone else keeps seeing the team’s current logo or initials badge; the uploading coach sees his with Awaiting approval.')+rules+
+  return dataNote()+head('Team Logo Approval','New and changed team logos wait here until you approve them. Until then everyone else keeps seeing the team’s current logo or initials badge; the uploading coach sees his with Awaiting approval.')+rules+
     `<h3>Waiting for approval (${pend.length})</h3>${pendH}<h3 style="margin-top:20px">Reported logos (${rep.length})</h3>${repH}<h3 style="margin-top:20px">Teams</h3>${teams}<h3 style="margin-top:20px">History</h3>${logH}`}
 /* ===== Scoring Settings page ===== */
 const uStr=u=>({base:String(u.base),mid:String(u.mid),slope:String(u.slope),floor:u.floor==null?'':String(u.floor),ceil:u.ceil==null?'':String(u.ceil)});
@@ -1610,6 +1610,35 @@ function vScoring(){
     <h3 style="margin-top:8px">Change history</h3>${scHistoryHTML()}</div>`}
 function scBannerHTML(){const b=SCORING.banner;if(!b||!b.text||Date.now()-(b.at||0)>7*864e5)return '';let x='';try{x=localStorage.getItem('scBanner')||''}catch(e){}if(x===String(b.v))return '';
   return `<div class="notice" style="margin-bottom:14px"><strong>Scoring updated.</strong> ${esc(b.text)} <a href="#scoring">See the settings</a> <button class="ghost" data-act="scBannerX" data-v="${esc(String(b.v))}">Dismiss</button></div>`}
+/* ===== My Profile (Settings) =====
+   Names and team name live in the coach's own coachlu/{uid} record (as before with Edit my names), now with first and last
+   name. Email is private: contacts/{uid}, readable only by that person and the commissioner. Logo uses the team logo flow. */
+const canProfile=()=>!!S.me&&(ON_SITE||S.admin);
+const CSUB={admin:false,own:null};
+function ensureContactSubs(){if(typeof db==='undefined'||!db||!S.me)return;
+  if(S.admin&&!CSUB.admin){CSUB.admin=true;db.collection('contacts').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=x.data());S.contacts=m;S.contactsOK=true;render()},()=>{S.contactsOK=false;render()});return}
+  if(!S.admin&&CSUB.own!==S.me){CSUB.own=S.me;db.doc('contacts/'+S.me).onSnapshot(s=>{S.contacts={...(S.contacts||{}),[S.me]:s.exists?s.data():null};S.contactsOK=true;render()},()=>{S.contactsOK=false;render()})}}
+function profForm(){if(S.pf)return S.pf;const cid=myCid();const c=cid?coachById(cid):null;const d=(S.coachlu||{})[S.me]||{};
+  const full=(d.name||c?.name||(S.names||{})[S.me]||'').trim();const parts=full.split(/\s+/);
+  S.pf={first:d.first??(parts[0]||''),last:d.last??(parts.slice(1).join(' ')||''),team:d.team||c?.team||'',email:((S.contacts||{})[S.me]||{}).email||S.authEmail||''};return S.pf}
+function profErrs(f){const e=[];if(!f.first.trim())e.push('First name is required.');if(!f.last.trim())e.push('Last name is required.');
+  if(myCid()&&!f.team.trim())e.push('Team name is required.');if(f.email.trim()&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim()))e.push('That email address does not look right.');return e}
+function vProfile(){
+  const intro=head('My Profile','Your name, team name, team logo and email. Your name and team name show to the whole league; your email is only for you and the commissioner.');
+  if(!S.dbOK||!S.me)return dataNote()+intro+'<div class="empty"><strong>Sign in first</strong>Sign in and enter the league password (box at the bottom right) to set up your profile.</div>';
+  if(!S.loaded)return dataNote()+intro;
+  const cid=myCid();const f=profForm();const errs=profErrs(f);const ro=!canProfile();
+  const fld=(id,lab,val,extra='')=>`<label class="f" style="flex:1 1 200px">${lab}<input id="${id}" class="pfin" value="${esc(val)}" ${extra} ${ro?'disabled':''}></label>`;
+  const logo=cid?`<div class="panel"><h3>Team logo</h3><div class="row" style="gap:14px;align-items:center;flex-wrap:wrap">${teamBadge(cid,'lg')}<div><div class="small">${(S.logos||{})[cid]?.url?'Your team logo is showing to the league.':'No logo yet, so your team shows its initials badge.'}</div>${logoHeadNote(cid)}</div></div><div style="margin-top:10px">${logoEditor(cid)}</div><p class="tiny muted" style="margin:8px 0 0">New logos show to the league once the commissioner approves them.</p></div>`
+    :'<div class="panel"><h3>Team logo</h3><p class="small muted" style="margin:0">You are not linked to a team, so there is no team logo to set.</p></div>';
+  return dataNote()+intro+`<div class="stack"><div class="panel"><h3>About you</h3><div class="row" style="gap:10px;flex-wrap:wrap">${fld('pf_first','First name',f.first,'maxlength="30" autocomplete="given-name"')}${fld('pf_last','Last name',f.last,'maxlength="30" autocomplete="family-name"')}</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:8px">${cid?fld('pf_team','Team name',f.team,'maxlength="40"'):''}${fld('pf_email','Email (only you and the commissioner see it)',f.email,'type="email" maxlength="80" autocomplete="email"')}</div>
+    ${errs.length?`<div class="notice warn small" style="margin-top:10px">${errs.map(esc).join('<br>')}</div>`:''}
+    ${ro?`<p class="small muted">Profile changes are saved on the league website.</p>`:`<div class="row" style="gap:8px;margin-top:12px"><button class="pri" data-act="pfSave" ${errs.length?'disabled':''}>Save profile</button><button class="ghost" data-act="pfReset">Undo changes</button></div>`}
+    <p class="tiny muted" style="margin:8px 0 0">The league sees you as ${esc(((f.first||'').trim()+' '+(f.last||'').trim()).trim()||'(no name)')}${cid?` of ${esc(f.team.trim()||'(no team name)')}`:''}; standings and the bracket shorten it to ${esc(((f.first||'').trim()+' '+((f.last||'').trim()[0]||'').toUpperCase()).trim())}.</p></div>
+    ${logo}</div>`}
+function contactsPanel(){if(!S.admin)return '';const cs=S.cfg.coaches||[];const em=uid=>((S.contacts||{})[uid]||{}).email||'';
+  return `<div class="panel"><h3>Coach contacts</h3>${S.contactsOK===false?'<p class="small">Paste the updated Firestore rules to see coach emails.</p>':`<div class="tw"><table><thead><tr><th>Team</th><th>Coach</th><th>Email</th></tr></thead><tbody>${cs.map(c=>{const u=(S.links||{})[c.id];return `<tr><td>${esc(c.team||'')}</td><td>${esc(c.name||'')}</td><td>${u&&em(u)?`<a href="mailto:${esc(em(u))}">${esc(em(u))}</a>`:'<span class="muted small">Not set</span>'}</td></tr>`}).join('')}</tbody></table></div><p class="tiny muted">Coaches add their email on My Profile under Settings.</p>`}</div>`}
 function vPlayerPool(){
   const own=ownerMap();const f=S.poolF;const q=f.q.toLowerCase();const di=draftInfo();const done=draftDone();
   const st=f.st??(done?'avail':'');
@@ -1702,7 +1731,7 @@ function slpRow(o){ // o:{k, slot, zone, i, edit, sel, pts, proj, act, actLab, a
 }
 function nameEditor(cid){if(!S.nameEdit)return '';const c=coachById(cid);return `<div class="panel" style="margin:-4px 0 12px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="flex:1 1 160px">Coach name<input id="myCoachName" value="${esc(c?.name||'')}" maxlength="40"></label><label class="f" style="flex:1 1 160px">Team name<input id="myTeamName" value="${esc(c?.team||'')}" maxlength="40"></label><button class="pri" data-act="myNamesSave">Save</button><button class="ghost" data-act="myNamesCancel">Cancel</button></div><p class="tiny muted" style="margin:6px 0 0">Shown to the whole league. Leave coach name blank to use your sign in name.</p></div>`}
 function claimBox(){if(!db||!S.me||!S.cfg.coaches.length)return '';const mine=myCid();
-  if(mine){const c=coachById(mine);return S.admin?`<div class="notice" style="margin-bottom:12px">You are the commissioner and the coach of <strong>${esc(c.team||c.name)}</strong>. Roster Summary opens on your team; you can still view and fix any team. <button class="ghost" data-act="myNames">Edit my names</button>${logoWaiting()?` <a href="#logo-approvals"><strong>${logoWaiting()} logo item${logoWaiting()===1?'':'s'} waiting</strong></a>`:''}</div>${nameEditor(mine)}`:`<div class="notice" style="margin-bottom:12px">You are signed in as the coach of <strong>${esc(c.team||c.name)}</strong>. Set your starters and bench any time; each player locks when his own game tips off; make adds and drops on this page. <button class="ghost" data-act="myNames">Edit my names</button></div>${nameEditor(mine)}`}
+  if(mine){const c=coachById(mine);return S.admin?`<div class="notice" style="margin-bottom:12px">You are the commissioner and the coach of <strong>${esc(c.team||c.name)}</strong>. Roster Summary opens on your team; you can still view and fix any team. <a class="btn ghost" href="#profile">My Profile</a>${logoWaiting()?` <a href="#logo-approvals"><strong>${logoWaiting()} logo item${logoWaiting()===1?'':'s'} waiting</strong></a>`:''}</div>`:`<div class="notice" style="margin-bottom:12px">You are signed in as the coach of <strong>${esc(c.team||c.name)}</strong>. Set your starters and bench any time; each player locks when his own game tips off; make adds and drops on this page. <a class="btn ghost" href="#profile">My Profile</a></div>`}
   if(S.admin)return '';
   const open=S.cfg.coaches.filter(c=>!S.links[c.id]&&!c.joined);const started=(S.draft.picks||[]).length>0;const size=leagueSize()||EXPECTED;const spots=size?size-S.cfg.coaches.length:0;
   const mineJ=S.coachlu[S.me];if(mineJ&&mineJ.join&&!S.cfg.coaches.some(c=>c.id===mineJ.cid))return `<div class="notice warn" style="margin-bottom:12px">The league filled up before your spot was saved. Ask the commissioner to open another spot. <button class="ghost" data-act="joinCancel">Cancel my request</button></div>`;
@@ -1958,12 +1987,12 @@ function invitePanel(){
   <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px"><button data-act="invCopyLink">Copy invite link</button><button class="ghost" data-act="invCopyMsg">Copy invite message</button>${navigator.share?'<button class="ghost" data-act="invShare">Share…</button>':''}</div>
   <p class="muted" style="margin:8px 0 0;font-size:13px">Whoever opens the link signs in (Google or any email), gets into the league without typing the password, then picks his team name and coach name. Anyone you didn't invite can be removed with the League password button.</p></div>`}
 function vCommish(){
-  if(!S.admin)return dataNote()+head('Commissioner','League setup and approvals.')+`<div class="empty"><strong>Commissioner only</strong>The league owner and editors manage coaches, the draft and results here. Everyone else can follow along on the other pages.</div>`;
+  if(!S.admin)return dataNote()+head('League Setup','League setup and approvals.')+`<div class="empty"><strong>Commissioner only</strong>The league owner and editors manage coaches, the draft and results here. Everyone else can follow along on the other pages.</div>`;
   const cs=S.cfg.coaches;const started=(S.draft.picks||[]).length>0;const ord=coachOrder();const pl=plan(leagueSize());
-  return dataNote()+head('Commissioner','League setup. Changes save for everyone viewing the league. Every step stays editable until the first draft pick.')+`${(S.draft.picks||[]).length?`<div class="notice" style="margin-bottom:16px">The draft has started, so league size, playoff teams, coaches and draft settings are locked. Season format can still change. To change them, use <strong>Reset draft</strong> at the bottom of this page, which clears all picks.</div>`:''}<div class="grid g2">
+  return dataNote()+head('League Setup','League setup. Changes save for everyone viewing the league. Every step stays editable until the first draft pick.')+`${(S.draft.picks||[]).length?`<div class="notice" style="margin-bottom:16px">The draft has started, so league size, playoff teams, coaches and draft settings are locked. Season format can still change. To change them, use <strong>Reset draft</strong> at the bottom of this page, which clears all picks.</div>`:''}<div class="grid g2">
   <div class="panel"><h3>League</h3><div class="row"><label class="f" style="flex:1">League name<input id="lgN" value="${esc(S.cfg.name)}"></label><button data-act="saveName" style="align-self:flex-end">Save</button></div>
 </div>
-  ${invitePanel()}
+  ${invitePanel()}${contactsPanel()}
   ${injuryPanel()}
   ${coachAccountsPanel()}
   ${sizePanel(started)}
@@ -2032,12 +2061,12 @@ function seasonPanel(){
    <p class="small" style="margin:10px 0 0">${formatSummary(pl,n)}</p>
    <p class="tiny muted" style="margin:6px 0 0">${q===8?'An':'A'} ${q} team bracket${byes?` with ${byes} bye${byes>1?'s':''}`:''} takes ${pr} round${pr>1?'s':''}, one round per matchup. ${so.gap?`Every other round: an off round comes before each playoff round, so the regular season and each playoff round are final before the next playoff lineup is due.`:`Back to back: playoffs start the round right after the regular season, and playoff rounds overlap like regular rounds.`} ${gapOK(n)?'':`Every other round needs the season to end by Round ${PO_END[1]}, which a ${pr} round bracket cannot do. `}${regChoices(n,so.gap).length<3?`Only ${regChoices(n,so.gap).join(' or ')} regular season rounds keep the finish between Round ${PO_END[0]} and ${PO_END[1]}.`:''}</p></div>`;
 }
-const VIEWS={'scoring':vScoring,'logo-approvals':vLogos,'game-log':vGameLog,'team-log':vTeamLog,'home':vHome,'draft-board':vDraftBoard,'player-pool':vPlayerPool,'team-pool':vTeamPool,'matchup':vMatchupPage,'matchups':vMatchups,'rounds':vRounds,'bracket':vBracket,'rosters':vRosters,'roster-changes':vChanges,'round-results':vResults,'standings':vStandings,'commissioner':vCommish};
+const VIEWS={'profile':vProfile,'scoring':vScoring,'logo-approvals':vLogos,'game-log':vGameLog,'team-log':vTeamLog,'home':vHome,'draft-board':vDraftBoard,'player-pool':vPlayerPool,'team-pool':vTeamPool,'matchup':vMatchupPage,'matchups':vMatchups,'rounds':vRounds,'bracket':vBracket,'rosters':vRosters,'roster-changes':vChanges,'round-results':vResults,'standings':vStandings,'commissioner':vCommish};
 function previewBar(){const c=coachById(S.preview);return `<div class="notice" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:var(--accent)"><span><strong>Previewing as ${esc(c?.team||'')} · ${esc(c?.name||'')}.</strong> This is what that coach sees. Changes you make here are not saved.</span><button data-act="previewExit">Exit preview</button></div>`}
 function startPreview(cid){S.preview=cid;S.prevArr=null;S.admin=false;S.lineupSel=null;S.rosterView=cid;S.slp=null;const w=document.getElementById('who');if(w)w.textContent='Previewing as coach';location.hash='#rosters';render()}
 function endPreview(){S.preview=null;S.prevArr=null;S.admin=S.realAdmin;S.lineupSel=null;const w=document.getElementById('who');if(w)w.textContent=S.admin?'Commissioner view':'';location.hash='#commissioner';render()}
 function render(){
-  try{ensureLogoSubs()}catch(e){}
+  try{ensureLogoSubs()}catch(e){}try{ensureContactSubs()}catch(e){}
   const key=(location.hash||'#home').slice(1);const fn=VIEWS[key]||vHome;
   const act=document.activeElement;const aid=act&&act.id;const sel=act&&act.selectionStart;
   document.getElementById('view').innerHTML=(S.preview?previewBar():'')+(['home','rosters'].includes(key)?scBannerHTML():'')+fn();
@@ -2091,6 +2120,13 @@ V.addEventListener('click',async e=>{
     const ban=document.getElementById('scBan')?.checked!==false&&draftStarted();
     const doc={versions:[...prevV,entry],banner:ban?{v,at:Date.now(),text:`Version ${v}, ${entry.all?'all rounds':'Round '+from+' onward'}: ${diff.map(d=>`${d.f} ${d.old} → ${d.new}`).join('; ')}.`}:(SCORING.banner||null)};
     try{await db.doc('league/scoring').set(doc);SCORING=doc;rescoreModel();S.scF=null;S.scRev=false;toast(`Scoring version ${v} saved.`)}catch(e){console.error(e);toast('Could not save the scoring settings. Check your connection and try again.')}render();return}
+  if(a==='pfReset'){S.pf=null;render();return}
+  if(a==='pfSave'){if(!canProfile())return;const f=profForm();if(profErrs(f).length)return;if(S.preview){toast('Preview only: nothing was saved');return}
+    const cid=myCid();const first=f.first.trim().slice(0,30),last=f.last.trim().slice(0,30),team=f.team.trim().slice(0,40),email=f.email.trim().slice(0,80);
+    const prev=S.coachlu[S.me]||(cid?{cid,claimedAt:Date.now(),hist:[]}:{});const doc={...prev,first,last,name:`${first} ${last}`.trim(),...(cid?{cid,team}:{})};
+    S.coachlu={...S.coachlu,[S.me]:doc};refreshNames();
+    try{await db.doc('coachlu/'+S.me).set(doc);await db.doc('contacts/'+S.me).set({email,updatedAt:Date.now()});S.contacts={...(S.contacts||{}),[S.me]:{email}};S.pf=null;toast('Profile saved.')}
+    catch(e){console.error(e);toast(String(e).includes('ermission')?'Your name was saved, but the email needs the updated Firestore rules (ask the commissioner).':'Could not save your profile. Check your connection and try again.')}render();return}
   if(a==='glBack'){const f=S.glFrom||'player-pool';S.glFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash='#'+f;return}
   if(a==='joinLeague'){if(!db||!S.me)return;if((S.draft.picks||[]).length){toast('The draft has started, so new coaches cannot join.');return}const t=document.getElementById('joinTeam').value.trim().slice(0,40),n=document.getElementById('joinName').value.trim().slice(0,40);if(!t){toast('Give your team a name.');return}
     const size=leagueSize()||EXPECTED;if(size&&S.cfg.coaches.length>=size){toast('The league is full.');render();return}const prev=S.coachlu[S.me]||{};const doc={...prev,join:true,cid:'j_'+S.me,name:n,team:t,claimedAt:Date.now(),hist:[]};S.coachlu={...S.coachlu,[S.me]:doc};refreshNames();S.rosterView=doc.cid;render();await write(()=>db.doc('coachlu/'+S.me).set(doc),`Welcome, ${t} joined the league`);return}
@@ -2194,6 +2230,7 @@ V.addEventListener('input',e=>{
   const t=e.target;
   if(t.id==='pickQ'){S.pickFilter=t.value;render();return}
   if(t.id==='slpQ'){S.slp.q=t.value;render();return}
+  if(t.classList&&t.classList.contains('pfin')){const f=profForm();f[t.id.slice(3)]=t.value;render();return}
   if(S.scF&&t.classList&&t.classList.contains('scin')){const id=t.id,F=S.scF;let m;if((m=id.match(/^scw_(\d+)$/)))F.stats[+m[1]].w=t.value;else if((m=id.match(/^sc([OD])_(\w+)$/)))F[m[1]][m[2]]=t.value;else if(id==='sc_st')F.starters=t.value;S.scRev=false;render();return}
   if(t.id==='mvQ'){S.mv={...S.mv,q:t.value};render();return}
   if(t.id==='fixQ'){S.fixFilter=t.value;render();return}
@@ -2334,7 +2371,7 @@ setInterval(()=>{const el=document.getElementById('pickClock');if(!el)return;con
   if(!c||!c.use){S.dbOK=false;render();return}
   const [d,u]=await Promise.all([c.use('db'),c.use('user')]);
   db=d;S.dbOK=!!d;
-  if(u){try{S.admin=await u.canEdit()}catch(e){S.admin=false}S.realAdmin=S.admin;try{S.me=await u.id()}catch(e){S.me=null}USER=u}
+  if(u){try{S.admin=await u.canEdit()}catch(e){S.admin=false}S.realAdmin=S.admin;try{S.me=await u.id()}catch(e){S.me=null}try{S.authEmail=u.email?await u.email():''}catch(e){S.authEmail=''}USER=u}
   document.getElementById('who').innerHTML=S.admin?'<a href="#commissioner" style="color:inherit">Commissioner view</a>':'';
   if(!db){render();return}
   const timer=setTimeout(()=>{const n=document.getElementById('loadNote');if(n)n.textContent='League data is taking a while to load. It may be out of date.'},10000);

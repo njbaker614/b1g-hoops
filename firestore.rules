@@ -11,7 +11,7 @@ service cloud.firestore {
     // The password and the member list are handled separately below.
     match /{col}/{document=**} {
       allow read: if col != 'secret' && col != 'members' && col != 'meta'
-                  && col != 'logopending' && col != 'logoreports' && col != 'logolog' && isMember();
+                  && col != 'logopending' && col != 'logoreports' && col != 'logolog' && col != 'contacts' && isMember();
       allow write: if col != 'secret' && col != 'members' && col != 'meta' && isAdmin();
     }
     // Who the commissioner is. Anyone signed in can see it; the first person to claim it creates it.
@@ -71,6 +71,10 @@ service cloud.firestore {
     match /logoreports/{id} {
       allow read: if isAdmin();
       allow create: if isMember() && request.resource.data.by == request.auth.uid;
+    }
+    // Private contact info (new Dec 17): each person's email, seen only by that person and the commissioner.
+    match /contacts/{uid} {
+      allow read, write: if isAdmin() || (isMember() && request.auth.uid == uid);
     }
     // History of uploads, approvals, rejections and removals: written by whoever acts, read by the commissioner.
     match /logolog/{id} {

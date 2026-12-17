@@ -21,7 +21,7 @@
         try{const s=await fs.getDoc(fs.doc(F,'meta/admins'));admins=s.exists()?(s.data().uids||[]):null}catch(e){admins=[]}
         if(admins&&admins.includes(user.uid))member=true;
         else{try{member=(await fs.getDoc(fs.doc(F,'members/'+user.uid))).exists()}catch(e){member=false}}
-        if(member)fs.setDoc(fs.doc(F,'profiles/'+user.uid),{name:user.displayName||user.email||'',email:user.email||''},{merge:true}).catch(()=>{});
+        if(member)fs.setDoc(fs.doc(F,'profiles/'+user.uid),{name:user.displayName||String(user.email||'').split('@')[0],email:''},{merge:true}).catch(()=>{});
       }
       const ctx={fs,F,A,au,user,admins,member};
       if(member)dropInvite();
@@ -43,7 +43,7 @@
   window.claude={async use(name){const c=await init();if(!c||!c.user||!c.member)return null;
     if(name==='db')return{doc:p=>wrapDoc(c,p),collection:p=>wrapCol(c,p)};
     if(name==='user'){const isAdm=()=>!!(c.admins&&c.admins.includes(c.user.uid));return{
-      canEdit:async()=>isAdm(),isOwner:async()=>isAdm(),id:async()=>c.user.uid,
+      canEdit:async()=>isAdm(),isOwner:async()=>isAdm(),id:async()=>c.user.uid,email:async()=>c.user.email||'',
       async profiles(ids){const out={};await Promise.all(ids.map(async id=>{try{const s=await c.fs.getDoc(c.fs.doc(c.F,'profiles/'+id));out[id]={name:s.exists()?(s.data().name||''):''}}catch(e){out[id]={name:''}}}));return out}}}
     return null}};
   /* Sign in bar */
