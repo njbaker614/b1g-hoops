@@ -35,7 +35,34 @@ HOOPR = 'https://raw.githubusercontent.com/sportsdataverse/hoopR-mbb-data/main/m
 ESPN = {'ILL': 356, 'IND': 84, 'IOWA': 2294, 'MD': 120, 'MICH': 130, 'MSU': 127, 'MINN': 135, 'NEB': 158, 'NU': 77,
         'OSU': 194, 'ORE': 2483, 'PSU': 213, 'PUR': 2509, 'RUT': 164, 'UCLA': 26, 'USC': 30, 'UW': 264, 'WIS': 275}
 ID2K = {v: k for k, v in ESPN.items()}
-UNIT_SLOPE = 0.5  # team unit fantasy points per real point (1 = league member's proposal, 0.5 = middle option); keep in step with index.html
+# Scoring comes from the league's saved settings (league/scoring, edited on the Scoring Settings page); these are the
+# original rules, used when nothing is saved. Season stats and the game log use the newest version.
+SC_DEFAULT = {'stats': [{'k': 'pts', 'w': 1, 'on': True}, {'k': 'ast', 'w': 1.5, 'on': True}, {'k': 'reb', 'w': 1.2, 'on': True},
+                        {'k': 'stl', 'w': 3, 'on': True}, {'k': 'blk', 'w': 3, 'on': True}, {'k': 'to', 'w': -3, 'on': True}],
+              'off': {'base': 10, 'mid': 74, 'slope': 0.5, 'floor': None, 'ceil': None},
+              'def': {'base': 10, 'mid': 74, 'slope': 0.5, 'floor': None, 'ceil': None}}
+SCORING = SC_DEFAULT
+
+
+def set_scoring(state):
+    global SCORING
+    vs = [v for v in ((state.get('league/scoring') or {}).get('versions') or []) if isinstance(v, dict) and v.get('s')]
+    SCORING = max(vs, key=lambda v: v.get('v', 0))['s'] if vs else SC_DEFAULT
+
+
+def fp_line(d):
+    """Fantasy points for a stat line {pts, reb, ast, stl, blk, to} with the current scoring."""
+    return sum(float(x['w']) * float(d.get(x['k']) or 0) for x in SCORING['stats'] if x.get('on'))
+
+
+def unit_fp(kind, pts):
+    u = SCORING['off' if kind == 'O' else 'def']
+    v = u['base'] + (1 if kind == 'O' else -1) * u['slope'] * (pts - u['mid'])
+    if u.get('floor') not in (None, ''):
+        v = max(v, float(u['floor']))
+    if u.get('ceil') not in (None, ''):
+        v = min(v, float(u['ceil']))
+    return v
 SUFFIX = re.compile(r'-(jr|sr|ii|iii|iv)$')
 # Same player, different spelling (team, ESPN name slug without suffix) -> pool name slug without suffix
 ALIASES = {('OSU', 'john-mobley'): 'juni-mobley', ('MD', 'mike-mcnair'): 'michael-mcnair', ('MICH', 'marcus-moller'): 'marcus-mller'}
@@ -403,7 +430,7 @@ def compute_curstats(box, sched, match, prev):
                 unmatched.append(f"{g['athlete_display_name'].iloc[0]} ({ID2K[int(g['team_id'].iloc[0])]}, {mp:.1f} min)")
             continue
         players[pid] = {'g': int(n), 'gs': int(g['gs'].sum()), 'mp': r1(mp),
-                        'fp': r1(pts + 1.2 * reb + 1.5 * ast + 3 * stl + 3 * blk - 3 * tov)}
+                        'fp': r1(fp_line({'pts': pts, 'reb': reb, 'ast': ast, 'stl': stl, 'blk': blk, 'to': tov}))}
     teams = dict((prev or {}).get('teams') or {})
     done = sched[sched['status_type_completed'].fillna(False).astype(bool)]
     for k, tid in ESPN.items():
@@ -417,8 +444,8 @@ def compute_curstats(box, sched, match, prev):
         if rows:
             n = len(rows)
             teams[k] = {'g': n, 'pf': r1(sum(p for p, _ in rows) / n), 'pa': r1(sum(a for _, a in rows) / n),
-                        'ofp': r1(sum(10 + UNIT_SLOPE * (p - 74) for p, _ in rows) / n),   # 10 at 74 points, UNIT_SLOPE per point, no floor or ceiling
-                        'dfp': r1(sum(10 - UNIT_SLOPE * (a - 74) for _, a in rows) / n)}
+                        'ofp': r1(sum(unit_fp('O', p) for p, _ in rows) / n),
+                        'dfp': r1(sum(unit_fp('D', a) for _, a in rows) / n)}
     for k, a in team_adjust(sched).items():
         if k in teams:
             teams[k] = {**teams[k], **a}
@@ -615,7 +642,7 @@ def build_gamelog(box, sched, match, base, old):
         home = x['home_away'] == 'home'
         ha = 'N' if bool(g['neutral_site']) else ('H' if home else 'A')
         n = lambda c: num0(x[c])
-        fp = n('points') + 1.2 * n('rebounds') + 1.5 * n('assists') + 3 * n('steals') + 3 * n('blocks') - 3 * n('turnovers')
+        fp = fp_line({'pts': n('points'), 'reb': n('rebounds'), 'ast': n('assists'), 'stl': n('steals'), 'blk': n('blocks'), 'to': n('turnovers')})
         opp = str(x['opponent_team_location'])
         opp = ID2K.get(ok, LOC2K.get(opp, opp)) if opp not in ('UCLA', 'USC') else opp
         date = str(g['ymd'])
@@ -786,6 +813,7 @@ def main():
     if 'league/config' not in state:
         log('No league in the database yet (league/config missing). Nothing to do.')
         return
+    set_scoring(state)
     hr = load_hoopr(a.hoopr_dir)
     box, sched = hr['box'], hr['sched']
     log(f"hoopR data: {len(box)} player lines, games through {sched[sched['status_type_completed'].fillna(False).astype(bool)]['ymd'].max()}")
