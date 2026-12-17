@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 16, 2026",
- "updatedAt": "2026-12-16T11:37:16Z",
+ "asOf": "Dec 17, 2026",
+ "updatedAt": "2026-12-17T11:37:32Z",
  "players": {
   "eric-reibe-usc": {
    "s": "O",
@@ -103,6 +103,18 @@
    "note": "Missed the Dec 13 game after playing Dec 8 vs San Diego; no reason reported.",
    "src": "Box scores",
    "ts": 1797334636602
+  },
+  "justin-pippen-osu": {
+   "s": "D",
+   "note": "Illness, ruled out of the Dec 15 game vs Stony Brook; status for the next game not yet reported.",
+   "src": "Land-Grant Holy Land, Fox Sports, box scores",
+   "ts": 1797507452762
+  },
+  "bishop-boswell-md": {
+   "s": "D",
+   "note": "Missed the Dec 15 game vs Morgan State after playing Dec 9 vs Michigan State; no reason reported.",
+   "src": "Box scores, UMTerps recap",
+   "ts": 1797507452762
   }
  }
 }
