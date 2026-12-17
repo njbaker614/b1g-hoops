@@ -38,7 +38,8 @@ ID2K = {v: k for k, v in ESPN.items()}
 # Scoring comes from the league's saved settings (league/scoring, edited on the Scoring Settings page); these are the
 # original rules, used when nothing is saved. Season stats and the game log use the newest version.
 SC_DEFAULT = {'stats': [{'k': 'pts', 'w': 1, 'on': True}, {'k': 'ast', 'w': 1.5, 'on': True}, {'k': 'reb', 'w': 1.2, 'on': True},
-                        {'k': 'stl', 'w': 3, 'on': True}, {'k': 'blk', 'w': 3, 'on': True}, {'k': 'to', 'w': -3, 'on': True}],
+                        {'k': 'stl', 'w': 3, 'on': True}, {'k': 'blk', 'w': 3, 'on': True}, {'k': 'to', 'w': -3, 'on': True},
+                        {'k': 'dd', 'w': 3, 'on': False}, {'k': 'td', 'w': 5, 'on': False}],
               'off': {'base': 10, 'mid': 74, 'slope': 0.5, 'floor': None, 'ceil': None},
               'def': {'base': 10, 'mid': 74, 'slope': 0.5, 'floor': None, 'ceil': None}}
 SCORING = SC_DEFAULT
@@ -52,7 +53,9 @@ def set_scoring(state):
 
 def fp_line(d):
     """Fantasy points for a stat line {pts, reb, ast, stl, blk, to} with the current scoring."""
-    return sum(float(x['w']) * float(d.get(x['k']) or 0) for x in SCORING['stats'] if x.get('on'))
+    c = sum(1 for k in ('pts', 'reb', 'ast', 'stl', 'blk') if float(d.get(k) or 0) >= 10)
+    val = lambda k: (1 if c >= 2 else 0) if k == 'dd' else (1 if c >= 3 else 0) if k == 'td' else float(d.get(k) or 0)
+    return sum(float(x['w']) * val(x['k']) for x in SCORING['stats'] if x.get('on'))
 
 
 def unit_fp(kind, pts):
