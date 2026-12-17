@@ -247,11 +247,11 @@ details.rd[open] summary{border-bottom:1px solid var(--line2)}
 .lineup .slot{font-family:var(--f-mono);font-size:11px;color:var(--ink3);width:28px;flex:none}
 .lineup .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bracket{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(220px,1fr);gap:20px;min-width:max-content}
-.bracket .col{display:flex;flex-direction:column;justify-content:space-around;gap:14px}
+.bracket .col{display:flex;flex-direction:column}.bracket .chd{height:44px;margin-bottom:10px}.bracket .cb{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:14px}
 .bm{background:var(--card);border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .bm div{display:flex;justify-content:space-between;padding:7px 10px;gap:8px}
 .bm div+div{border-top:1px solid var(--line2)}
-.bm .sd{font-family:var(--f-mono);color:var(--ink3);font-size:12px;width:22px}
+.bm .sd{display:inline-block;font-family:var(--f-mono);color:var(--ink3);font-size:12px;width:22px}
 .bm .w{font-weight:600;background:var(--win-soft)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:8px 16px;border-radius:5px;font-size:14px;z-index:20}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--loss-soft);padding:8px 10px;border-radius:5px;margin-top:8px}
@@ -1482,10 +1482,10 @@ function vRounds(){
 function vBracket(){
   const n=S.cfg.coaches.length;if(!ready())return dataNote()+head('Playoff Bracket','')+noCoaches();
   const b=bracket();const pl=plan(n);
-  return dataNote()+head('Playoff Bracket',`${pl.q} teams, single elimination, ${byeTxt(bracketFor(pl.q).byes,bracketFor(pl.q).dbl)}, ${pl.gap?poRoundsTxt(pl)+' (every other round)':rangeTxt(pl.poStart,pl.poEnd)}, seeded by record then average points. ${b.final?'Seeds are locked.':'Seeds below are projected from current standings.'}`)+
-  `<div style="overflow-x:auto"><div class="bracket">${b.cols.map(c=>{const R=ROUNDS[c.n-1];return `<div class="col"><div><div class="eyebrow">${poName(c.p,pl.pr)}</div><div class="tiny muted mono">${rangeTxt(c.from,c.to)} · ${fmtD(R.start)} – ${fmtD(ROUNDS[c.to-1].end)}</div></div>
-  ${c.games.filter(g=>g.a||g.b).map(g=>`<div class="bm">${[['a','sa'],['b','sb']].map(([s,sc])=>{const x=g[s];const w=g.w&&x&&g.w.id===x.id&&!g.bye;return `<div class="${w?'w':''}"><span><span class="sd">${x?.seed||''}</span>${x?.id?esc(coachName(x.id)):x?'<span class="muted">TBD</span>':'<span class="muted">Bye</span>'}</span><span class="mono">${g[sc]?r1(g[sc].total):''}</span></div>`}).join('')}</div>`).join('')}</div>`}).join('')}
-  <div class="col"><div class="eyebrow">Champion</div><div class="bm"><div class="${b.champ?'w':''}"><span>${b.champ?esc(coachName(b.champ)):'<span class="muted">To be decided</span>'}</span></div></div></div></div></div>`;
+  return dataNote()+head('Playoff Bracket',`${pl.q} teams, single elimination, ${byeTxt(bracketFor(pl.q).byes,bracketFor(pl.q).dbl)}, ${pl.gap?poRoundsTxt(pl)+' (every other round)':rangeTxt(pl.poStart,pl.poEnd)}, seeded by the standings (record, then the standings tiebreakers starting with total points). ${b.final?'Seeds are locked.':'Seeds below are projected from current standings.'}`)+
+  `<div style="overflow-x:auto"><div class="bracket">${b.cols.map(c=>{const R=ROUNDS[c.n-1];return `<div class="col"><div class="chd"><div class="eyebrow">${poName(c.p,pl.pr)}</div><div class="tiny muted mono">${rangeTxt(c.from,c.to)} · ${fmtD(R.start)} – ${fmtD(ROUNDS[c.to-1].end)}</div></div><div class="cb">
+  ${c.games.filter(g=>g.a||g.b).map(g=>`<div class="bm">${[['a','sa'],['b','sb']].map(([s,sc])=>{const x=g[s];const w=g.w&&x&&g.w.id===x.id&&!g.bye;return `<div class="${w?'w':''}"><span><span class="sd">${x?.seed||''}</span>${x?.id?esc(coachName(x.id)):x?'<span class="muted">TBD</span>':'<span class="muted">Bye</span>'}</span><span class="mono">${g[sc]?r1(g[sc].total):''}</span></div>`}).join('')}</div>`).join('')}</div></div>`}).join('')}
+  <div class="col"><div class="chd"><div class="eyebrow">Champion</div></div><div class="cb"><div class="bm"><div class="${b.champ?'w':''}"><span>${b.champ?esc(coachName(b.champ)):'<span class="muted">To be decided</span>'}</span></div></div></div></div></div></div>`;
 }
 
 /* Roster Summary: dark app style team view (Team, Matchup, Available Players tabs) */
