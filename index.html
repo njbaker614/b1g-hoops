@@ -922,6 +922,16 @@ const hasLine=s=>s&&s.min!==''&&s.min!=null;
 /* ===================== State ===================== */
 const S={cfg:{name:'B1G Hoops Fantasy League',coaches:[],order:[]},draft:{picks:[]},rosters:{},rounds:{},changes:[],extra:[],
   dbOK:null,loaded:false,admin:false,realAdmin:false,preview:null,prevArr:null,me:null,links:{},coachlu:{},names:{},inj:{},injAsOf:null,work:{},resRound:null,pickFilter:'',poolF:{q:'',team:'',pos:'',st:null,sort:''},confirm:null};
+/* ===== League data layer (multiple leagues, stage 1, Dec 17) =====
+   Every league owned record goes through LP(); the shared Big Ten feed through SP(). With LEAGUE_ID null (today) both
+   return the same paths the site has always used. After the migration LEAGUE_ID names the league and LP() maps into
+   leagues/{id}/..., while the shared feed lives in feed/. Players, profiles and contacts are shared and unchanged. */
+let LEAGUE_ID=(typeof window!=='undefined'&&window.B1G_LEAGUE)||null;
+const LEAGUE_DOC={'league/config':'config/main','league/draft':'config/draft','league/links':'config/links','league/scoring':'config/scoring','secret/league':'secret/invite'};
+const FEED_DOC={'league/curstats':'feed/curstats','league/injuries':'feed/injuries','league/espn':'feed/espn','league/tips':'feed/tips'};
+function LP(p){if(!LEAGUE_ID)return p;return 'leagues/'+LEAGUE_ID+'/'+(LEAGUE_DOC[p]||p)}
+function SP(p){return LEAGUE_ID&&FEED_DOC[p]?FEED_DOC[p]:p}
+if(typeof window!=='undefined')window.B1G_LP=LP;
 let db=null;
 
 const allPlayers=()=>[...BASE_PLAYERS,...S.extra];
@@ -1337,7 +1347,7 @@ async function requestPick(k){
   if(t==='O'&&!nd.O){toast('You already have an offense.');return}
   if(t==='D'&&!nd.D){toast('You already have a defense.');return}
   const doc={...(S.coachlu[S.me]||{}),dreq:{i,k,ts:Date.now()}};S.coachlu={...S.coachlu,[S.me]:doc};render();
-  try{await db.doc('coachlu/'+S.me).set(doc);toast(`Pick sent: ${itemText(k)}`)}catch(e){toast('Could not send your pick. Check your connection and tap again.');console.error(e)}
+  try{await db.doc(LP('coachlu/'+S.me)).set(doc);toast(`Pick sent: ${itemText(k)}`)}catch(e){toast('Could not send your pick. Check your connection and tap again.');console.error(e)}
 }
 function processDraftReqs(){ // commissioner's page records a coach's pick when it is that coach's turn
   if(!S.admin||S.preview||!db||S.picking)return;const c=S.draft.clock;if(!c||c.state!=='running')return;
@@ -1506,11 +1516,11 @@ function logoWaiting(){return Object.values(S.logoPend||{}).filter(p=>p&&p.statu
 function ensureLogoSubs(){return; // no approvals, reports or history since Dec 17
   if(typeof db==='undefined'||!db)return;
   if(S.admin&&!LSUB.admin){LSUB.admin=true;const bad=()=>{S.logoRules=false;render()};
-    db.collection('logopending').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=x.data());S.logoPend=m;S.logoRules=true;render()},bad);
-    db.collection('logoreports').onSnapshot(q=>{S.logoReports=q.docs.map(x=>({...x.data(),_id:x.id})).sort((a,b)=>(b.at||0)-(a.at||0));render()},bad);
-    db.collection('logolog').orderBy('at','desc').limit(200).onSnapshot(q=>{S.logoLog=q.docs.map(x=>x.data());render()},bad);return}
+    db.collection(LP('logopending')).onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=x.data());S.logoPend=m;S.logoRules=true;render()},bad);
+    db.collection(LP('logoreports')).onSnapshot(q=>{S.logoReports=q.docs.map(x=>({...x.data(),_id:x.id})).sort((a,b)=>(b.at||0)-(a.at||0));render()},bad);
+    db.collection(LP('logolog')).orderBy('at','desc').limit(200).onSnapshot(q=>{S.logoLog=q.docs.map(x=>x.data());render()},bad);return}
   const m=myCid();if(S.admin||!m||LSUB.own===m)return;if(LSUB.ownUnsub)try{LSUB.ownUnsub()}catch(e){}LSUB.own=m;
-  LSUB.ownUnsub=db.doc('logopending/'+m).onSnapshot(s=>{S.logoPend={[m]:s.exists?s.data():null};render()},()=>{})}
+  LSUB.ownUnsub=db.doc(LP('logopending/'+m)).onSnapshot(s=>{S.logoPend={[m]:s.exists?s.data():null};render()},()=>{})}
 const lid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 function logoLogAdd(){return Promise.resolve()} // logo history and reports dropped Dec 17 (coaches manage their own logos)
 const whoName=uid=>{if(!uid)return 'Someone';const cid=Object.entries(S.links||{}).find(([c,u])=>u===uid)?.[0];return cid?coachName(cid):(S.names&&S.names[uid])||'A league member'};
@@ -1978,7 +1988,7 @@ function injuryPanel(){const ent=Object.entries(S.inj).filter(([k,x])=>INJL[x?.s
   return `<div class="panel" style="margin:16px 0"><h3>Injury report</h3><p class="small muted" style="margin:0 0 8px">Tags show next to player names across the hub: <span class="inj inj-Q">Q</span> questionable, <span class="inj inj-D">D</span> doubtful (out game to game, no set return), <span class="inj inj-O">O</span> out (ruled out, out indefinitely, out for weeks or the season). The daily update refreshes this each morning${S.injAsOf?`; last update ${esc(S.injAsOf)}`:''}. Anything you set here is kept until you change or clear it.</p>
   <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><select id="injP" style="flex:1 1 220px">${opts}</select><select id="injS"><option value="Q">Q · Questionable</option><option value="D">D · Doubtful</option><option value="O">O · Out</option></select><input id="injN" placeholder="Note, e.g. ankle, day to day" style="flex:2 1 220px"><button data-act="injSet">Save</button></div>
   ${ent.length?`<div class="tw"><table><thead><tr><th>Player</th><th>Status</th><th>Note</th><th>Source</th><th></th></tr></thead><tbody>${ent.map(([k,x])=>{const p=P()[k];return `<tr><td>${p?esc(p.name)+jnTag(k):esc(k)} ${p?chip(p.team):''}</td><td><span class="inj inj-${x.s}">${x.s}</span> ${INJL[x.s]}</td><td class="small">${esc(x.note||'')}</td><td class="tiny muted">${x.manual?'Commissioner':esc(x.src||'Daily update')}</td><td><button class="ghost" data-act="injClear" data-p="${k}">Clear</button></td></tr>`}).join('')}</tbody></table></div>`:'<p class="small muted">No one is on the injury report.</p>'}</div>`}
-async function saveInj(players){const asOf=S.injAsOf||new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});await db.doc('league/injuries').set({asOf,players})}
+async function saveInj(players){const asOf=S.injAsOf||new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});await db.doc(SP('league/injuries')).set({asOf,players})}
 function coachAccountsPanel(){const cs=S.cfg.coaches;if(!cs.length)return '';const nm=u=>esc(S.names[u]||'Someone');
   const pend=[];
   return `<div class="panel" style="margin:16px 0"><h3>Coach accounts</h3><p class="small muted" style="margin:0 0 8px">Coaches link themselves: once signed in, each one opens Home or Roster Summary, picks his name and taps <strong>This is my team</strong>. It links right away, nothing to approve. He can then set his own starters and bench and edit his own names, but not other teams, adds and drops, or the draft. If someone picks the wrong team, tap Unlink. (claude.ai version only: share the hub with each coach as a Contributor first.)</p>
@@ -1993,7 +2003,7 @@ function inviteMsg(){const size=leagueSize()||EXPECTED||8;const open=Math.max(0,
   `1. Tap this link: ${inviteLink()}\n2. Sign in with Google, or tap Use email instead to sign in with any email\n3. Type your team name and tap Join the league\n\n`+
   (S.joinCode?`If it asks for the league password, it's: ${S.joinCode}\n\n`:'')+(dw?`Draft: ${fmtDraft(dw)}\n\n`:'')+`Text me if you have any trouble.`}
 function invitePanel(){
-  if(ON_SITE&&db&&S.joinCode===undefined){S.joinCode=null;db.doc('secret/league').get().then(d=>{S.joinCode=d.exists?(d.data().code||''):'';render()}).catch(()=>{S.joinCode=''})}
+  if(ON_SITE&&db&&S.joinCode===undefined){S.joinCode=null;db.doc(LP('secret/league')).get().then(d=>{S.joinCode=d.exists?(d.data().code||''):'';render()}).catch(()=>{S.joinCode=''})}
   const size=leagueSize()||EXPECTED||8;const filled=S.cfg.coaches.length;const open=Math.max(0,size-filled);const started=(S.draft.picks||[]).length>0;
   const pw=!ON_SITE?`<p class="muted" style="margin:6px 0 0">The league runs on the website, which is where people join. Its link is below; set the league password there with the <strong>League password</strong> button.</p>`
     :S.joinCode===null?`<p class="muted" style="margin:6px 0 0">Loading the password…</p>`
@@ -2098,10 +2108,10 @@ window.addEventListener('hashchange',()=>{S.confirm=null;if(location.hash!=='#ga
 const V=document.getElementById('view');
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&location.hash==='#game-log')document.querySelector('[data-act=glBack]')?.click();if(e.key==='Escape'&&location.hash==='#team-log')document.querySelector('[data-act=tlBack]')?.click()});
 function uid(){return 'c'+Math.random().toString(36).slice(2,8)}
-async function saveCfg(patch,msg){const next={...S.cfg,coaches:RAWCOACHES,...patch};await write(()=>db.doc('league/config').set(next),msg)}
+async function saveCfg(patch,msg){const next={...S.cfg,coaches:RAWCOACHES,...patch};await write(()=>db.doc(LP('league/config')).set(next),msg)}
 let USER=null;async function loadNames(){if(!USER)return;const ids=[...new Set([...Object.values(S.links),...Object.keys(S.coachlu),S.me])].filter(x=>x&&!(x in S.names));if(!ids.length)return;try{const ps=await USER.profiles(ids);for(const id of ids)S.names[id]=ps?.[id]?.name||'';refreshNames();render()}catch(e){}}
-async function setRoster(cid,r){await db.doc('rosters/'+cid).set({starters:[...r.starters],reserves:[...r.reserves],off:r.off||'',def:r.def||'',ts:Date.now()})}
-async function saveMyLineup(cid,r){const prev=S.coachlu[S.me]||{};const ts=Date.now();const hist=[...(prev.hist||[]),{ts,starters:[...r.starters],reserves:[...r.reserves]}].slice(-12);const doc={...prev,cid,claimedAt:prev.claimedAt||ts,hist};S.coachlu={...S.coachlu,[S.me]:doc};await db.doc('coachlu/'+S.me).set(doc)}
+async function setRoster(cid,r){await db.doc(LP('rosters/'+cid)).set({starters:[...r.starters],reserves:[...r.reserves],off:r.off||'',def:r.def||'',ts:Date.now()})}
+async function saveMyLineup(cid,r){const prev=S.coachlu[S.me]||{};const ts=Date.now();const hist=[...(prev.hist||[]),{ts,starters:[...r.starters],reserves:[...r.reserves]}].slice(-12);const doc={...prev,cid,claimedAt:prev.claimedAt||ts,hist};S.coachlu={...S.coachlu,[S.me]:doc};await db.doc(LP('coachlu/'+S.me)).set(doc)}
 
 V.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b||b.tagName==='SELECT')return;const a=b.dataset.act;
@@ -2111,21 +2121,21 @@ V.addEventListener('click',async e=>{
   if(a==='tlBack'){const f=S.tlFrom||'team-pool';S.tlFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash='#'+f;return}
   if(a==='logoEdit'){const c=b.dataset.c;S.logoEd=c;S.logoDraft=null;S.logoErr='';if(b.dataset.go){S.rosterView=c;S.rvAuto=null;S.slp=null;location.hash='#rosters'}render();return}
   if(a==='logoClose'){S.logoEd=null;S.logoDraft=null;S.logoErr='';render();return}
-  if(a==='logoSave'){const c=S.logoEd,d=S.logoDraft;if(!c||!d)return;try{await db.doc('logos/'+c).set({url:d,by:S.me||'',at:Date.now()},{merge:true});logoLogAdd(c,'upload');if((S.logoPend||{})[c])db.doc('logopending/'+c).delete().catch(()=>{});S.logos={...(S.logos||{}),[c]:{...((S.logos||{})[c]||{}),url:d}};S.logoEd=null;S.logoDraft=null;toast('Logo saved. It now shows for the whole league.')}catch(e){console.error(e);S.logoErr='Could not save the logo. '+(String(e).includes('ermission')?'Uploads may be locked for this team, or the commissioner needs to paste the updated Firestore rules.':'Check your connection and try again.')}render();return}
-  if(a==='logoWithdraw'){const c=S.logoEd||myCid();try{await db.doc('logopending/'+c).delete();logoLogAdd(c,'withdraw');toast('Pending logo withdrawn.')}catch(e){toast('Could not withdraw it. Try again.')}render();return}
-  if(a==='logoDismiss'){const c=myCid();try{await db.doc('logopending/'+c).delete()}catch(e){}render();return}
+  if(a==='logoSave'){const c=S.logoEd,d=S.logoDraft;if(!c||!d)return;try{await db.doc(LP('logos/'+c)).set({url:d,by:S.me||'',at:Date.now()},{merge:true});logoLogAdd(c,'upload');if((S.logoPend||{})[c])db.doc(LP('logopending/'+c)).delete().catch(()=>{});S.logos={...(S.logos||{}),[c]:{...((S.logos||{})[c]||{}),url:d}};S.logoEd=null;S.logoDraft=null;toast('Logo saved. It now shows for the whole league.')}catch(e){console.error(e);S.logoErr='Could not save the logo. '+(String(e).includes('ermission')?'Uploads may be locked for this team, or the commissioner needs to paste the updated Firestore rules.':'Check your connection and try again.')}render();return}
+  if(a==='logoWithdraw'){const c=S.logoEd||myCid();try{await db.doc(LP('logopending/'+c)).delete();logoLogAdd(c,'withdraw');toast('Pending logo withdrawn.')}catch(e){toast('Could not withdraw it. Try again.')}render();return}
+  if(a==='logoDismiss'){const c=myCid();try{await db.doc(LP('logopending/'+c)).delete()}catch(e){}render();return}
   if(a==='logoRemove'){const c=b.dataset.c,id=b.dataset.id;if(!confirm(`Remove the logo for ${coachTeam(c)||coachName(c)}? The initials badge comes back.`))return;
-    try{await db.doc('logos/'+c).set({url:'',removedBy:S.me||'',removedAt:Date.now()},{merge:true});logoLogAdd(c,'remove',id?'after a report':'');
-      if(S.admin)for(const r of (S.logoReports||[]).filter(r=>r.cid===c))await db.doc('logoreports/'+r._id).delete().catch(()=>{});
+    try{await db.doc(LP('logos/'+c)).set({url:'',removedBy:S.me||'',removedAt:Date.now()},{merge:true});logoLogAdd(c,'remove',id?'after a report':'');
+      if(S.admin)for(const r of (S.logoReports||[]).filter(r=>r.cid===c))await db.doc(LP('logoreports/'+r._id)).delete().catch(()=>{});
       S.logos={...(S.logos||{}),[c]:{...((S.logos||{})[c]||{}),url:''}};toast('Logo removed.')}catch(e){console.error(e);toast('Could not remove the logo. Try again.')}render();return}
   if(a==='logoReport'){const c=b.dataset.c;const why=prompt(`Report the logo for ${coachTeam(c)||coachName(c)} to the commissioner? Add a short reason if you like.`,'');if(why===null)return;
-    try{await db.doc('logoreports/'+lid()).set({cid:c,by:S.me||'',at:Date.now(),reason:String(why).slice(0,200)});logoLogAdd(c,'report',String(why).slice(0,200));toast('Thanks. The commissioner will take a look.')}catch(e){toast('Could not send the report. Try again.')}return}
+    try{await db.doc(LP('logoreports/'+lid())).set({cid:c,by:S.me||'',at:Date.now(),reason:String(why).slice(0,200)});logoLogAdd(c,'report',String(why).slice(0,200));toast('Thanks. The commissioner will take a look.')}catch(e){toast('Could not send the report. Try again.')}return}
   if(a==='logoApprove'){const c=b.dataset.c,p=(S.logoPend||{})[c];if(!p||!LOGO_RE.test(p.url||''))return;
-    try{await db.doc('logos/'+c).set({url:p.url,by:p.by||'',at:p.at||Date.now(),approvedBy:S.me||'',approvedAt:Date.now()},{merge:true});await db.doc('logopending/'+c).delete();logoLogAdd(c,'approve');toast('Logo approved.')}catch(e){console.error(e);toast('Could not approve. Try again.')}render();return}
+    try{await db.doc(LP('logos/'+c)).set({url:p.url,by:p.by||'',at:p.at||Date.now(),approvedBy:S.me||'',approvedAt:Date.now()},{merge:true});await db.doc(LP('logopending/'+c)).delete();logoLogAdd(c,'approve');toast('Logo approved.')}catch(e){console.error(e);toast('Could not approve. Try again.')}render();return}
   if(a==='logoReject'){const c=b.dataset.c,p=(S.logoPend||{})[c]||{};const why=(document.getElementById('lrr_'+c)?.value||'').trim().slice(0,120);
-    try{await db.doc('logopending/'+c).set({status:'rejected',reason:why,by:p.by||'',at:Date.now()});logoLogAdd(c,'reject',why);toast('Logo rejected. The team keeps its current badge.')}catch(e){console.error(e);toast('Could not reject. Try again.')}render();return}
-  if(a==='logoKeep'){try{await db.doc('logoreports/'+b.dataset.id).delete();logoLogAdd(b.dataset.c,'keep')}catch(e){toast('Could not update. Try again.')}render();return}
-  if(a==='logoLock'){const c=b.dataset.c,lk=!((S.logos||{})[c]||{}).locked;try{await db.doc('logos/'+c).set({locked:lk},{merge:true});logoLogAdd(c,lk?'lock':'unlock');toast(lk?'Logo uploads locked for this team.':'Logo uploads unlocked.')}catch(e){toast('Could not update. Try again.')}render();return}
+    try{await db.doc(LP('logopending/'+c)).set({status:'rejected',reason:why,by:p.by||'',at:Date.now()});logoLogAdd(c,'reject',why);toast('Logo rejected. The team keeps its current badge.')}catch(e){console.error(e);toast('Could not reject. Try again.')}render();return}
+  if(a==='logoKeep'){try{await db.doc(LP('logoreports/'+b.dataset.id)).delete();logoLogAdd(b.dataset.c,'keep')}catch(e){toast('Could not update. Try again.')}render();return}
+  if(a==='logoLock'){const c=b.dataset.c,lk=!((S.logos||{})[c]||{}).locked;try{await db.doc(LP('logos/'+c)).set({locked:lk},{merge:true});logoLogAdd(c,lk?'lock':'unlock');toast(lk?'Logo uploads locked for this team.':'Logo uploads unlocked.')}catch(e){toast('Could not update. Try again.')}render();return}
   if(a==='scTb'){const i=+b.dataset.i,d=+b.dataset.d,t=S.scF.tb;const j=i+d;if(j<0||j>=t.length)return;[t[i],t[j]]=[t[j],t[i]];S.scRev=false;render();return}
   if(a==='scReset'){S.scF=scForm(SC_DEFAULT);if(draftStarted())S.scF.starters=String(scs().starters||5);S.scRev=false;toast('Defaults loaded. Review and save to apply them.');render();return}
   if(a==='scDiscard'){S.scF=null;S.scRev=false;render();return}
@@ -2137,49 +2147,49 @@ V.addEventListener('click',async e=>{
     const entry={v,from,all:draftStarted()&&from===1,s:ns,at:Date.now(),by:S.me||'',changes:diff};
     const ban=document.getElementById('scBan')?.checked!==false&&draftStarted();
     const doc={versions:[...prevV,entry],banner:ban?{v,at:Date.now(),text:`Version ${v}, ${entry.all?'all rounds':'Round '+from+' onward'}: ${diff.map(d=>`${d.f} ${d.old} → ${d.new}`).join('; ')}.`}:(SCORING.banner||null)};
-    try{await db.doc('league/scoring').set(doc);SCORING=doc;rescoreModel();S.scF=null;S.scRev=false;toast(`Scoring version ${v} saved.`)}catch(e){console.error(e);toast('Could not save the scoring settings. Check your connection and try again.')}render();return}
+    try{await db.doc(LP('league/scoring')).set(doc);SCORING=doc;rescoreModel();S.scF=null;S.scRev=false;toast(`Scoring version ${v} saved.`)}catch(e){console.error(e);toast('Could not save the scoring settings. Check your connection and try again.')}render();return}
   if(a==='pfReset'){S.pf=null;render();return}
   if(a==='pfSave'){if(!canProfile())return;const f=profForm();if(profErrs(f).length)return;if(S.preview){toast('Preview only: nothing was saved');return}
     const cid=myCid();const first=f.first.trim().slice(0,30),last=f.last.trim().slice(0,30),team=f.team.trim().slice(0,40),email=f.email.trim().slice(0,80);
     const prev=S.coachlu[S.me]||(cid?{cid,claimedAt:Date.now(),hist:[]}:{});const doc={...prev,first,last,name:`${first} ${last}`.trim(),...(cid?{cid,team}:{})};
     S.coachlu={...S.coachlu,[S.me]:doc};refreshNames();
-    try{await db.doc('coachlu/'+S.me).set(doc);await db.doc('contacts/'+S.me).set({email,updatedAt:Date.now()});S.contacts={...(S.contacts||{}),[S.me]:{email}};S.pf=null;toast('Profile saved.')}
+    try{await db.doc(LP('coachlu/'+S.me)).set(doc);await db.doc('contacts/'+S.me).set({email,updatedAt:Date.now()});S.contacts={...(S.contacts||{}),[S.me]:{email}};S.pf=null;toast('Profile saved.')}
     catch(e){console.error(e);toast(String(e).includes('ermission')?'Your name was saved, but the email needs the updated Firestore rules (ask the commissioner).':'Could not save your profile. Check your connection and try again.')}render();return}
   if(a==='glAll'){S.glAll=!S.glAll;render();return}
   if(a==='tlAll'){S.tlAll=!S.tlAll;render();return}
   if(a==='glBack'){const f=S.glFrom||'player-pool';S.glFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash='#'+f;return}
   if(a==='joinLeague'){if(!db||!S.me)return;if((S.draft.picks||[]).length){toast('The draft has started, so new coaches cannot join.');return}const t=document.getElementById('joinTeam').value.trim().slice(0,40),n=document.getElementById('joinName').value.trim().slice(0,40);if(!t){toast('Give your team a name.');return}
-    const size=leagueSize()||EXPECTED;if(size&&S.cfg.coaches.length>=size){toast('The league is full.');render();return}const prev=S.coachlu[S.me]||{};const doc={...prev,join:true,cid:'j_'+S.me,name:n,team:t,claimedAt:Date.now(),hist:[]};S.coachlu={...S.coachlu,[S.me]:doc};refreshNames();S.rosterView=doc.cid;render();await write(()=>db.doc('coachlu/'+S.me).set(doc),`Welcome, ${t} joined the league`);return}
+    const size=leagueSize()||EXPECTED;if(size&&S.cfg.coaches.length>=size){toast('The league is full.');render();return}const prev=S.coachlu[S.me]||{};const doc={...prev,join:true,cid:'j_'+S.me,name:n,team:t,claimedAt:Date.now(),hist:[]};S.coachlu={...S.coachlu,[S.me]:doc};refreshNames();S.rosterView=doc.cid;render();await write(()=>db.doc(LP('coachlu/'+S.me)).set(doc),`Welcome, ${t} joined the league`);return}
   if(a==='invCopyLink'||a==='invCopyMsg'){const t=a==='invCopyLink'?inviteLink():inviteMsg();
     try{await navigator.clipboard.writeText(t);toast(a==='invCopyLink'?'Invite link copied':'Invite message copied')}
     catch(e){const i=document.getElementById('invLink');if(a==='invCopyLink'&&i){i.select();toast('Press Ctrl+C (or long press) to copy')}else{window.prompt('Copy this invite message:',t)}}return}
   if(a==='invShare'){try{await navigator.share({title:S.cfg.name||'Fantasy league invite',text:inviteMsg()})}catch(e){}return}
-  if(a==='joinCancel'){if(!db||!S.me)return;const c={...S.coachlu};delete c[S.me];S.coachlu=c;refreshNames();render();await write(()=>db.doc('coachlu/'+S.me).delete(),'Request canceled');return}
+  if(a==='joinCancel'){if(!db||!S.me)return;const c={...S.coachlu};delete c[S.me];S.coachlu=c;refreshNames();render();await write(()=>db.doc(LP('coachlu/'+S.me)).delete(),'Request canceled');return}
   if(a==='clearOpenSlots'){const keep=RAWCOACHES.filter(c=>S.links[c.id]);const gone=RAWCOACHES.length-keep.length;if(!gone){toast('Every coach slot is linked.');return}const ids=new Set(keep.map(c=>c.id));await saveCfg({coaches:keep,order:coachOrder().filter(x=>ids.has(x)||x.startsWith('j_'))},`Removed ${gone} unlinked coach slot${gone>1?'s':''}`);return}
   if(a==='myNames'){S.nameEdit=true;render();setTimeout(()=>document.getElementById('myTeamName')?.focus(),0);return}
   if(a==='myNamesCancel'){S.nameEdit=false;render();return}
-  if(a==='myNamesSave'){const cid=myCid();if(!cid||!S.me)return;const n=document.getElementById('myCoachName').value.trim().slice(0,40),t=document.getElementById('myTeamName').value.trim().slice(0,40);if(S.preview){S.nameEdit=false;render();toast('Preview only: nothing was saved');return}const prev=S.coachlu[S.me]||{cid,claimedAt:Date.now(),hist:[]};const doc={...prev,cid,name:n,team:t};S.coachlu={...S.coachlu,[S.me]:doc};S.nameEdit=false;refreshNames();render();await write(()=>db.doc('coachlu/'+S.me).set(doc),`Saved ${t||'team'}${n?' - '+n:''}`);return}
-  if(a==='linkMe'){const cid=document.getElementById('linkMeSel')?.value;if(!cid||!S.me)return;const links={...LINKSRAW};for(const k in links)if(links[k]===S.me)delete links[k];links[cid]=S.me;S.rosterView=cid;await write(()=>db.doc('league/links').set({map:links}),`Linked you to ${coachById(cid)?.team||'your team'}`);return}
+  if(a==='myNamesSave'){const cid=myCid();if(!cid||!S.me)return;const n=document.getElementById('myCoachName').value.trim().slice(0,40),t=document.getElementById('myTeamName').value.trim().slice(0,40);if(S.preview){S.nameEdit=false;render();toast('Preview only: nothing was saved');return}const prev=S.coachlu[S.me]||{cid,claimedAt:Date.now(),hist:[]};const doc={...prev,cid,name:n,team:t};S.coachlu={...S.coachlu,[S.me]:doc};S.nameEdit=false;refreshNames();render();await write(()=>db.doc(LP('coachlu/'+S.me)).set(doc),`Saved ${t||'team'}${n?' - '+n:''}`);return}
+  if(a==='linkMe'){const cid=document.getElementById('linkMeSel')?.value;if(!cid||!S.me)return;const links={...LINKSRAW};for(const k in links)if(links[k]===S.me)delete links[k];links[cid]=S.me;S.rosterView=cid;await write(()=>db.doc(LP('league/links')).set({map:links}),`Linked you to ${coachById(cid)?.team||'your team'}`);return}
   if(a==='previewGo'){if(!S.realAdmin)return;const v=document.getElementById('prevSel')?.value;if(v)startPreview(v);return}
   if(a==='previewExit'){endPreview();return}
   if(a==='editCoach'){S.editCoach=b.dataset.c;render();setTimeout(()=>document.getElementById('ecName')?.focus(),0);return}
   if(a==='cancelCoach'){S.editCoach=null;render();return}
-  if(a==='saveCoach'){const n=document.getElementById('ecName').value.trim(),t=document.getElementById('ecTeam').value.trim();const u=S.links[b.dataset.c],d=u&&S.coachlu[u];if(d&&(d.name||d.team)&&db)await db.doc('coachlu/'+u).set({...d,name:n||'',team:t||''}).catch(()=>{});S.editCoach=null;await saveCfg({coaches:RAWCOACHES.map(c=>c.id===b.dataset.c?{...c,name:n,team:t}:c)},`Saved ${t?t+' - ':''}${n}`);return}
+  if(a==='saveCoach'){const n=document.getElementById('ecName').value.trim(),t=document.getElementById('ecTeam').value.trim();const u=S.links[b.dataset.c],d=u&&S.coachlu[u];if(d&&(d.name||d.team)&&db)await db.doc(LP('coachlu/'+u)).set({...d,name:n||'',team:t||''}).catch(()=>{});S.editCoach=null;await saveCfg({coaches:RAWCOACHES.map(c=>c.id===b.dataset.c?{...c,name:n,team:t}:c)},`Saved ${t?t+' - ':''}${n}`);return}
   if(a==='saveDraftAt'){const dv=document.getElementById('draftDateIn')?.value,tv=document.getElementById('draftTimeIn')?.value;if(!dv||!tv){toast('Pick a date and time first.');return}const ts=new Date(dv+'T'+tv).getTime();if(new Date(ts).getMinutes()%15){toast('Pick a time on the quarter hour.');return}if(!ts){toast('That date did not work. Try again.');return}if(ts<Date.now()){toast('Pick a time in the future.');return}await saveCfg({draftAt:ts},`Draft set for ${fmtDraft(ts)}`);return}
   if(a==='clearDraftAt'){await saveCfg({draftAt:null},'Draft date cleared');return}
   if(a==='ordSel'){if(S.dragJustEnded)return;const i=+b.dataset.i;if(S.ordSel==null){S.ordSel=i;render();return}const j=S.ordSel;S.ordSel=null;if(i===j){render();return}await swapOrder(j,i);return}
   if(a==='injSet'){const pid=document.getElementById('injP').value,st=document.getElementById('injS').value,note=document.getElementById('injN').value.trim();const pl={...S.inj,[pid]:{s:st,note,manual:true,ts:Date.now()}};S.inj=pl;render();await write(()=>saveInj(pl),`${P()[pid]?.name||pid} marked ${INJL[st]}`);return}
   if(a==='injClear'){const pid=b.dataset.p;const pl={...S.inj};delete pl[pid];S.inj=pl;render();await write(()=>saveInj(pl),`${P()[pid]?.name||pid} cleared`);return}
-  if(a==='claimTeam'){const cid=document.getElementById('claimSel')?.value;if(!cid||!db||!S.me)return;if(S.links[cid]){toast('Someone just linked that team. Pick another or ask the commissioner.');render();return}const prev=S.coachlu[S.me]||{};const doc={...prev,cid,claimedAt:Date.now(),hist:prev.cid===cid?(prev.hist||[]):[]};S.coachlu={...S.coachlu,[S.me]:doc};computeLinks();refreshNames();S.rosterView=cid;render();await write(()=>db.doc('coachlu/'+S.me).set(doc),`You are linked to ${coachById(cid)?.team||'your team'}`);return}
-  if(a==='claimCancel'){if(!db||!S.me)return;const c={...S.coachlu};delete c[S.me];S.coachlu=c;render();await write(()=>db.doc('coachlu/'+S.me).delete(),'Request canceled');return}
-  if(a==='claimOk'){const links={...S.links};for(const k in links)if(links[k]===b.dataset.u)delete links[k];links[b.dataset.c]=b.dataset.u;await write(()=>db.doc('league/links').set({map:links}),'Coach linked');return}
-  if(a==='claimNo'){await write(()=>db.doc('coachlu/'+b.dataset.u).delete(),'Request declined');return}
-  if(a==='claimUnlink'){const cid=b.dataset.c,u=S.links[cid];const raw={...LINKSRAW};delete raw[cid];await write(async()=>{await db.doc('league/links').set({map:raw});if(u&&S.coachlu[u]?.cid===cid&&u!==S.me)await db.doc('coachlu/'+u).delete()},'Coach unlinked');return}
+  if(a==='claimTeam'){const cid=document.getElementById('claimSel')?.value;if(!cid||!db||!S.me)return;if(S.links[cid]){toast('Someone just linked that team. Pick another or ask the commissioner.');render();return}const prev=S.coachlu[S.me]||{};const doc={...prev,cid,claimedAt:Date.now(),hist:prev.cid===cid?(prev.hist||[]):[]};S.coachlu={...S.coachlu,[S.me]:doc};computeLinks();refreshNames();S.rosterView=cid;render();await write(()=>db.doc(LP('coachlu/'+S.me)).set(doc),`You are linked to ${coachById(cid)?.team||'your team'}`);return}
+  if(a==='claimCancel'){if(!db||!S.me)return;const c={...S.coachlu};delete c[S.me];S.coachlu=c;render();await write(()=>db.doc(LP('coachlu/'+S.me)).delete(),'Request canceled');return}
+  if(a==='claimOk'){const links={...S.links};for(const k in links)if(links[k]===b.dataset.u)delete links[k];links[b.dataset.c]=b.dataset.u;await write(()=>db.doc(LP('league/links')).set({map:links}),'Coach linked');return}
+  if(a==='claimNo'){await write(()=>db.doc(LP('coachlu/'+b.dataset.u)).delete(),'Request declined');return}
+  if(a==='claimUnlink'){const cid=b.dataset.c,u=S.links[cid];const raw={...LINKSRAW};delete raw[cid];await write(async()=>{await db.doc(LP('league/links')).set({map:raw});if(u&&S.coachlu[u]?.cid===cid&&u!==S.me)await db.doc(LP('coachlu/'+u)).delete()},'Coach unlinked');return}
   if(a==='sort'){const st=SORT[b.dataset.t];if(st.k===b.dataset.k)st.d=st.d==='asc'?'desc':'asc';else{st.k=b.dataset.k;st.d=b.dataset.def}render();return}
   if(!db&&!['cancel','slpTab','slpRd','muRd','muOpen','slpTeamGo','slpF','faSort','cancelTips'].includes(a))return;
   if(a==='addCoach'){if(!leagueSize()){toast('Set the league size first.');return}if(S.cfg.coaches.length>=leagueSize()){toast(`All ${leagueSize()} spots are filled.`);return}const n=document.getElementById('ncName').value.trim();
     const c={id:uid(),name:n,team:document.getElementById('ncTeam').value.trim()};await saveCfg({coaches:[...RAWCOACHES,c],order:[...coachOrder(),c.id]},`Added ${n||'a coach'}`)}
-  if(a==='rmCoach'){const id=b.dataset.c;if(id.startsWith('j_')){const u=id.slice(2);await write(async()=>{await db.doc('coachlu/'+u).delete();await saveCfg({order:coachOrder().filter(x=>x!==id)})},'Coach removed');return}await saveCfg({coaches:RAWCOACHES.filter(c=>c.id!==id),order:coachOrder().filter(x=>x!==id)},'Coach removed')}
+  if(a==='rmCoach'){const id=b.dataset.c;if(id.startsWith('j_')){const u=id.slice(2);await write(async()=>{await db.doc(LP('coachlu/'+u)).delete();await saveCfg({order:coachOrder().filter(x=>x!==id)})},'Coach removed');return}await saveCfg({coaches:RAWCOACHES.filter(c=>c.id!==id),order:coachOrder().filter(x=>x!==id)},'Coach removed')}
   if(a==='ordUp'||a==='ordDn'){const o=coachOrder();const i=+b.dataset.i,j=a==='ordUp'?i-1:i+1;[o[i],o[j]]=[o[j],o[i]];await saveCfg({order:o})}
   if(a==='shuffle'){const o=coachOrder();for(let i=o.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[o[i],o[j]]=[o[j],o[i]]}await saveCfg({order:o},'Draft order randomized')}
   if(a==='saveSeason'){const sd=S.sd;const so=seasonOpts(leagueSize(),sd);await saveCfg({season:{reg:so.reg,poStart:so.poStart,poEnd:so.poEnd,poGap:so.gap}},'Season format saved');S.resRound=null;return}
@@ -2189,17 +2199,17 @@ V.addEventListener('click',async e=>{
     await write(()=>db.doc('players/'+id).set({id,name:n,team:t,pos:document.getElementById('npP').value,role:'A',note:'Added by commissioner'}),`Added ${n}`)}
   if(a==='reset'){S.confirm='reset';render()}
   if(a==='cancel'){S.confirm=null;render()}
-  if(a==='resetGo'){S.confirm=null;await write(async()=>{await db.doc('league/draft').set({picks:[]});for(const c of S.cfg.coaches)await setRoster(c.id,emptyRoster());for(const c of [...(S.changes||[])])if(c._id)await db.doc('changes/'+c._id).delete();for(const [u,d] of Object.entries(S.coachlu||{}))if(d?.hist?.length)await db.doc('coachlu/'+u).set({...d,hist:[]})},'Draft cleared, rosters emptied and roster changes reset')}
+  if(a==='resetGo'){S.confirm=null;await write(async()=>{await db.doc(LP('league/draft')).set({picks:[]});for(const c of S.cfg.coaches)await setRoster(c.id,emptyRoster());for(const c of [...(S.changes||[])])if(c._id)await db.doc(LP('changes/'+c._id)).delete();for(const [u,d] of Object.entries(S.coachlu||{}))if(d?.hist?.length)await db.doc(LP('coachlu/'+u)).set({...d,hist:[]})},'Draft cleared, rosters emptied and roster changes reset')}
   if(a==='pick'){S.pendPick={k:b.dataset.k,i:(S.draft.picks||[]).length};render();setTimeout(()=>document.getElementById('pickGo')?.focus(),0);return}
   if(a==='pickCancel'){S.pendPick=null;render();return}
   if(a==='pickGo'){const pp=livePend();S.pendPick=null;if(!pp){render();return}if(S.admin)await makePick(pp.k);else await requestPick(pp.k);render();return}
   if(a==='editPick'){S.editPick=+b.dataset.i;S.fixFilter='';render();window.scrollTo(0,0);return}
   if(a==='cancelFix'){S.editPick=null;render();return}
   if(a==='fixPick'){await fixPick(S.editPick,b.dataset.k);return}
-  if(a==='clockStart'||a==='clockReset'){await write(()=>db.doc('league/draft').set({picks:[...(S.draft.picks||[])],clock:runClock()}),a==='clockStart'?'Clock started':'Clock restarted')}
-  if(a==='clockStop'){await write(()=>db.doc('league/draft').set({picks:[...(S.draft.picks||[])],clock:{state:'off'}}),'Clock stopped. Setup is still open.');return}
-  if(a==='clockPause'){const left=clockLeft()??pickSec()*1000;await write(()=>db.doc('league/draft').set({picks:[...(S.draft.picks||[])],clock:{state:'paused',left}}),'Clock paused')}
-  if(a==='clockResume'){const c=S.draft.clock||{};const left=c.left??pickSec()*1000;await write(()=>db.doc('league/draft').set({picks:[...(S.draft.picks||[])],clock:{state:'running',start:Date.now()-(pickSec()*1000-left)}}),'Clock resumed')}
+  if(a==='clockStart'||a==='clockReset'){await write(()=>db.doc(LP('league/draft')).set({picks:[...(S.draft.picks||[])],clock:runClock()}),a==='clockStart'?'Clock started':'Clock restarted')}
+  if(a==='clockStop'){await write(()=>db.doc(LP('league/draft')).set({picks:[...(S.draft.picks||[])],clock:{state:'off'}}),'Clock stopped. Setup is still open.');return}
+  if(a==='clockPause'){const left=clockLeft()??pickSec()*1000;await write(()=>db.doc(LP('league/draft')).set({picks:[...(S.draft.picks||[])],clock:{state:'paused',left}}),'Clock paused')}
+  if(a==='clockResume'){const c=S.draft.clock||{};const left=c.left??pickSec()*1000;await write(()=>db.doc(LP('league/draft')).set({picks:[...(S.draft.picks||[])],clock:{state:'running',start:Date.now()-(pickSec()*1000-left)}}),'Clock resumed')}
   if(a==='autoPick'){const k=bestAvailable();if(k)await makePick(k);else toast('Nothing left to pick.')}
   if(a==='undoPick'){await undoPick()}
   if(a==='move'){await doMove()}
@@ -2211,7 +2221,7 @@ V.addEventListener('click',async e=>{
   if(a==='dSort'){const c=b.dataset.c;const cur=S.dSort||{c:'proj',d:-1};S.dSort={c,d:cur.c===c?-cur.d:(c==='name'||c==='rk'?1:-1)};render();return}
   if(a==='ppToggle'){const id=b.dataset.g;const m={...(S.cfg.postponed||{})};const was=!!m[id];if(was)delete m[id];else m[id]=Date.now();const g=GAMES[+id];
     await saveCfg({postponed:m},was?'Postponed mark removed':`${g?T[g.away].n+' at '+T[g.home].n:'Game'} marked postponed. The site will score it by the postponed games rule.`);return}
-  if(a==='saveTips'){const times={...(S.tips||{})};let bad=0;V.querySelectorAll('input[data-tip]').forEach(i=>{const v=i.value.trim().toUpperCase().replace(/\s+/g,' ');if(!v){delete times[i.dataset.tip];return}const m=v.match(/^(\d{1,2})(?::(\d{2}))?\s*([AP])\.?M\.?$/);if(!m){bad++;return}times[i.dataset.tip]=`${+m[1]}:${m[2]||'00'} ${m[3]}M`});if(bad){toast(`${bad} time${bad>1?'s':''} not saved. Use a format like 7:00 PM.`);return}S.editTips=null;await write(()=>db.doc('league/tips').set({times}),'Tip times saved');return}
+  if(a==='saveTips'){const times={...(S.tips||{})};let bad=0;V.querySelectorAll('input[data-tip]').forEach(i=>{const v=i.value.trim().toUpperCase().replace(/\s+/g,' ');if(!v){delete times[i.dataset.tip];return}const m=v.match(/^(\d{1,2})(?::(\d{2}))?\s*([AP])\.?M\.?$/);if(!m){bad++;return}times[i.dataset.tip]=`${+m[1]}:${m[2]||'00'} ${m[3]}M`});if(bad){toast(`${bad} time${bad>1?'s':''} not saved. Use a format like 7:00 PM.`);return}S.editTips=null;await write(()=>db.doc(SP('league/tips')).set({times}),'Tip times saved');return}
   if(a==='slpTab'){S.slp.tab=b.dataset.t;S.lineupSel=null;render();return}
   if(a==='muRd'){S.muRd=Math.min(NROUNDS,Math.max(1,S.muRd+ +b.dataset.d));S.muRdAuto=false;render();return}
   if(a==='slpRd'){S.slp.rd=Math.min(NROUNDS,Math.max(1,S.slp.rd+ +b.dataset.d));S.slp.rdAuto=false;S.lineupSel=null;render();return}
@@ -2228,7 +2238,7 @@ V.addEventListener('click',async e=>{
   if(a==='lock'){await lockRound(S.resRound)}
   if(a==='saveRound'){await saveRound(false)}
   if(a==='finalRound'){await saveRound(true)}
-  if(a==='unfinal'){const rn=S.resRound;await write(()=>db.doc('rounds/r'+rn).update({final:false}),`Round ${rn} reopened`)}
+  if(a==='unfinal'){const rn=S.resRound;await write(()=>db.doc(LP('rounds/r'+rn)).update({final:false}),`Round ${rn} reopened`)}
 });
 V.addEventListener('change',async e=>{
   const t=e.target;
@@ -2273,12 +2283,12 @@ async function ensureLocks(){ // lock any round whose first tip has passed befor
     if(!S.cfg.coaches.every(c=>rosterOf(c.id).starters.length))continue;
     const lineups={};for(const c of S.cfg.coaches){const ro=rosterAt(c.id,lockTs(R));lineups[c.id]={starters:[...ro.starters],reserves:[...ro.reserves],off:ro.off,def:ro.def}}
     const doc={n:R.n,lineups,lu0:structuredClone(lineups),plock:{},stats:rd?.stats||{},teams:rd?.teams||{},final:false,lockedAt:now};S.rounds={...S.rounds,['r'+R.n]:doc};S.work[R.n]=structuredClone(doc);
-    try{await db.doc('rounds/r'+R.n).set(doc)}catch(e){console.error(e)}}
+    try{await db.doc(LP('rounds/r'+R.n)).set(doc)}catch(e){console.error(e)}}
 }
 function viewLu(cid){const n=S.slp&&S.slp.rd,rd=n&&rdOf(n);return rd&&rd.lineups&&rd.lineups[cid]&&luLive(rd)?luOf(rd,cid):rosterOf(cid)}
 async function saveRoundLu(cid,n,lu){const ts=Date.now(),e={n,ts,s:[...lu.starters],r:[...lu.reserves]};
-  if(S.admin){const rd=rdOf(n)||{n};const ed={...(rd.edits||{})};ed[cid]=[...(ed[cid]||[]),{ts,s:e.s,r:e.r}].slice(-40);S.rounds={...S.rounds,['r'+n]:{...rd,edits:ed}};if(S.work[n])S.work[n]={...S.work[n],edits:ed};await db.doc('rounds/r'+n).update({edits:ed});return}
-  const prev=S.coachlu[S.me]||{};const rh=[...(prev.rh||[]).filter(x=>x&&x.n>=n-2),e].slice(-40);const doc={...prev,cid,claimedAt:prev.claimedAt||ts,rh};S.coachlu={...S.coachlu,[S.me]:doc};await db.doc('coachlu/'+S.me).set(doc)}
+  if(S.admin){const rd=rdOf(n)||{n};const ed={...(rd.edits||{})};ed[cid]=[...(ed[cid]||[]),{ts,s:e.s,r:e.r}].slice(-40);S.rounds={...S.rounds,['r'+n]:{...rd,edits:ed}};if(S.work[n])S.work[n]={...S.work[n],edits:ed};await db.doc(LP('rounds/r'+n)).update({edits:ed});return}
+  const prev=S.coachlu[S.me]||{};const rh=[...(prev.rh||[]).filter(x=>x&&x.n>=n-2),e].slice(-40);const doc={...prev,cid,claimedAt:prev.claimedAt||ts,rh};S.coachlu={...S.coachlu,[S.me]:doc};await db.doc(LP('coachlu/'+S.me)).set(doc)}
 async function swapSlots(cid,a,b){
   {const n=S.slp&&S.slp.rd,rd=n&&rdOf(n);
    if(rd&&rd.lineups&&rd.lineups[cid]&&luLive(rd)){ // a round in progress: swaps count for this round only, between players whose games have not started
@@ -2324,7 +2334,7 @@ async function makePick(k){
   const r=draftRoster(cid,picks);
   const clock=picks.length>=n*DRN()?{state:'off'}:S.draft.clock?.state==='paused'?{state:'paused',left:pickSec()*1000}:S.draft.clock?.state==='running'?runClock():{state:'off'};
   S.picking=true;S.draft={picks,clock};S.rosters={...S.rosters,[cid]:r};render();
-  try{await write(async()=>{await db.doc('league/draft').set({picks,clock});await setRoster(cid,r)},`${coachName(cid)} takes ${itemText(k)}`)}
+  try{await write(async()=>{await db.doc(LP('league/draft')).set({picks,clock});await setRoster(cid,r)},`${coachName(cid)} takes ${itemText(k)}`)}
   finally{S.picking=false;render()}
 }
 function bestAvailable(){
@@ -2342,7 +2352,7 @@ async function undoPick(){
   const r=draftRoster(last.c,picks);
   const clock=S.draft.clock?.state&&S.draft.clock.state!=='off'?runClock():{state:'off'};
   S.picking=true;S.draft={picks,clock};S.rosters={...S.rosters,[last.c]:r};render();
-  try{await write(async()=>{await db.doc('league/draft').set({picks,clock});await setRoster(last.c,r)},'Pick undone')}
+  try{await write(async()=>{await db.doc(LP('league/draft')).set({picks,clock});await setRoster(last.c,r)},'Pick undone')}
   finally{S.picking=false;render()}
 }
 async function doMove(){
@@ -2356,18 +2366,18 @@ async function doMove(){
   if(t==='O')r.off=av;if(t==='D')r.def=av;
   const entry={ts:Date.now(),coach:m.c,drop:m.drop,add:m.add,eff:effRound(),by:S.me||'',self:!S.admin};
   S.mv={c:m.c,drop:'',add:''};
-  await write(async()=>{await setRoster(m.c,r);await db.collection('changes').add(entry)},`${S.admin?'Approved':'Done'}: ${itemText(m.add)} in, ${itemText(m.drop)} out${effRound()?`, starting Round ${effRound()}`:''}`);
+  await write(async()=>{await setRoster(m.c,r);await db.collection(LP('changes')).add(entry)},`${S.admin?'Approved':'Done'}: ${itemText(m.add)} in, ${itemText(m.drop)} out${effRound()?`, starting Round ${effRound()}`:''}`);
 }
 async function lockRound(rn){
   const lineups={};for(const c of S.cfg.coaches){const r=rosterOf(c.id);lineups[c.id]={starters:[...r.starters],reserves:[...r.reserves],off:r.off,def:r.def}}
   const cur=S.rounds['r'+rn]||{};const doc={n:rn,lineups,lu0:structuredClone(lineups),plock:{},stats:cur.stats||{},teams:cur.teams||{},final:false,lockedAt:Date.now()};
   S.work[rn]=structuredClone(doc);
-  await write(()=>db.doc('rounds/r'+rn).set(doc),`Round ${rn} lineups locked`);
+  await write(()=>db.doc(LP('rounds/r'+rn)).set(doc),`Round ${rn} lineups locked`);
 }
 async function saveRound(final){
   const rn=S.resRound;const w=S.work[rn];if(!w)return;const cur=S.rounds['r'+rn]||{};const doc={...w,final:!!final};for(const k of ['lineups','lu0','plock','plockDone','edits'])if(cur[k]!==undefined)doc[k]=cur[k];
   S.dirty=false;
-  await write(()=>db.doc('rounds/r'+rn).set(doc),final?`Round ${rn} is final`:`Round ${rn} saved`);
+  await write(()=>db.doc(LP('rounds/r'+rn)).set(doc),final?`Round ${rn} is final`:`Round ${rn} saved`);
 }
 
 setInterval(()=>{const c=S.draft.clock;const n=(S.draft.picks||[]).length;
@@ -2398,21 +2408,21 @@ setInterval(()=>{const el=document.getElementById('pickClock');if(!el)return;con
   let pending=new Set(['cfg','draft','rosters','rounds','changes','players']);
   const done=(k,snap)=>{if(snap&&!snap.metadata.fromCache)pending.delete(k);if(!pending.size){S.loaded=true;clearTimeout(timer)}};
   const err=k=>e=>{pending.delete(k);if(!pending.size){S.loaded=true;clearTimeout(timer)}render()};
-  db.doc('league/config').onSnapshot(s=>{if(s.exists){const v=s.data();S.cfg={name:v.name||S.cfg.name,coaches:applyNames(v.coaches||[],v.expected),order:v.order||[],season:v.season||null,draftType:v.draftType||'snake',expected:v.expected||0,playoffTeams:v.playoffTeams||0,pickSec:v.pickSec??90,draftAt:v.draftAt||null,postponed:v.postponed||{}};S.sd=null}done('cfg',s);render()},err('cfg'));
-  db.doc('league/draft').onSnapshot(s=>{S.draft=s.exists?{picks:[...(s.data().picks||[])],clock:s.data().clock?{...s.data().clock}:null}:{picks:[],clock:null};done('draft',s);render()},err('draft'));
-  db.collection('rosters').onSnapshot(q=>{const m={};q.docs.forEach(x=>{const v=x.data();m[x.id]={starters:[...(v.starters||[])],reserves:[...(v.reserves||[])],off:v.off||'',def:v.def||'',ts:v.ts||0}});S.rosters=m;done('rosters',q);render()},err('rosters'));
-  db.collection('rounds').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=structuredClone(x.data()));S.rounds=m;
+  db.doc(LP('league/config')).onSnapshot(s=>{if(s.exists){const v=s.data();S.cfg={name:v.name||S.cfg.name,coaches:applyNames(v.coaches||[],v.expected),order:v.order||[],season:v.season||null,draftType:v.draftType||'snake',expected:v.expected||0,playoffTeams:v.playoffTeams||0,pickSec:v.pickSec??90,draftAt:v.draftAt||null,postponed:v.postponed||{}};S.sd=null}done('cfg',s);render()},err('cfg'));
+  db.doc(LP('league/draft')).onSnapshot(s=>{S.draft=s.exists?{picks:[...(s.data().picks||[])],clock:s.data().clock?{...s.data().clock}:null}:{picks:[],clock:null};done('draft',s);render()},err('draft'));
+  db.collection(LP('rosters')).onSnapshot(q=>{const m={};q.docs.forEach(x=>{const v=x.data();m[x.id]={starters:[...(v.starters||[])],reserves:[...(v.reserves||[])],off:v.off||'',def:v.def||'',ts:v.ts||0}});S.rosters=m;done('rosters',q);render()},err('rosters'));
+  db.collection(LP('rounds')).onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=structuredClone(x.data()));S.rounds=m;
     for(const k in m){const n=+k.slice(1);if(!S.dirty||n!==S.resRound)S.work[n]=structuredClone(m[k])}
     done('rounds',q);if(!(S.dirty&&location.hash==='#round-results'))render()},err('rounds'));
-  db.collection('changes').orderBy('ts','desc').limit(300).onSnapshot(q=>{S.changes=q.docs.map(x=>({...x.data(),_id:x.id}));done('changes',q);render()},err('changes'));
-  db.doc('league/curstats').onSnapshot(s=>{if(s.exists){const v=s.data();if(v.players&&Object.keys(v.players).length){CUR={...v.players};CUR_ASOF=v.asOf||CUR_ASOF}if(v.teams&&Object.keys(v.teams).length){CURT=relin(v.teams);blendTeams()}render()}},()=>{});
-  db.doc('league/injuries').onSnapshot(s=>{const v=s.exists?s.data():{};S.inj=structuredClone(v.players||{});S.injAsOf=v.asOf||null;render()},()=>{});
-  db.doc('league/links').onSnapshot(s=>{LINKSRAW=s.exists?{...(s.data().map||{})}:{};computeLinks();refreshNames();loadNames();render()},()=>{});
-  db.collection('coachlu').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=structuredClone(x.data()));S.coachlu=m;computeLinks();refreshNames();loadNames();render()},()=>{});
-  db.doc('league/scoring').onSnapshot(s=>{SCORING=s.exists?structuredClone(s.data()):{versions:[],banner:null};rescoreModel();if(S.scF&&!S.scRev){}render()},()=>{});
-  db.collection('logos').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=x.data());S.logos=m;render()},()=>{});
-  db.doc('league/tips').onSnapshot(s=>{S.tips=s.exists?{...(s.data().times||{})}:{};render()},()=>{});
-  db.doc('league/espn').onSnapshot(s=>{S.espn=s.exists?s.data():null;setTimeout(livePoll,500)},()=>{});
+  db.collection(LP('changes')).orderBy('ts','desc').limit(300).onSnapshot(q=>{S.changes=q.docs.map(x=>({...x.data(),_id:x.id}));done('changes',q);render()},err('changes'));
+  db.doc(SP('league/curstats')).onSnapshot(s=>{if(s.exists){const v=s.data();if(v.players&&Object.keys(v.players).length){CUR={...v.players};CUR_ASOF=v.asOf||CUR_ASOF}if(v.teams&&Object.keys(v.teams).length){CURT=relin(v.teams);blendTeams()}render()}},()=>{});
+  db.doc(SP('league/injuries')).onSnapshot(s=>{const v=s.exists?s.data():{};S.inj=structuredClone(v.players||{});S.injAsOf=v.asOf||null;render()},()=>{});
+  db.doc(LP('league/links')).onSnapshot(s=>{LINKSRAW=s.exists?{...(s.data().map||{})}:{};computeLinks();refreshNames();loadNames();render()},()=>{});
+  db.collection(LP('coachlu')).onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=structuredClone(x.data()));S.coachlu=m;computeLinks();refreshNames();loadNames();render()},()=>{});
+  db.doc(LP('league/scoring')).onSnapshot(s=>{SCORING=s.exists?structuredClone(s.data()):{versions:[],banner:null};rescoreModel();if(S.scF&&!S.scRev){}render()},()=>{});
+  db.collection(LP('logos')).onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=x.data());S.logos=m;render()},()=>{});
+  db.doc(SP('league/tips')).onSnapshot(s=>{S.tips=s.exists?{...(s.data().times||{})}:{};render()},()=>{});
+  db.doc(SP('league/espn')).onSnapshot(s=>{S.espn=s.exists?s.data():null;setTimeout(livePoll,500)},()=>{});
   db.collection('players').onSnapshot(q=>{S.extra=q.docs.map(x=>({...x.data()}));done('players',q);render()},err('players'));
 })();
 </script>
