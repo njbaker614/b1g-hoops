@@ -1180,7 +1180,7 @@ const NAV=[
  ['Schedule',[['matchup','Matchup'],['matchups','Head to Head'],['rounds','Round Schedule'],['bracket','Playoff Bracket']]],
  ['Rosters',[['rosters','Roster Summary'],['roster-changes','Roster Changes']]],
  ['Results',[['round-results','Round Results'],['standings','Standings']]],
- ['Settings',[['profile','My Profile'],['commissioner','League Setup'],['scoring','Scoring Settings'],['logo-approvals','Team Logos']]],
+ ['Settings',[['profile','My Profile'],['commissioner','League Setup'],['scoring','Scoring Settings']]],
 ];
 function renderNav(){
   const cur0=(location.hash||'#home').slice(1);const cur={'game-log':'player-pool','team-log':'team-pool'}[cur0]||cur0; // logs open from the pools, so the pool stays highlighted
@@ -1229,7 +1229,7 @@ function vHome(){
     <li>On the <a href="#rounds">Round Schedule</a>, a team's players and units score only in the game where that team's name is bold. A team can appear twice in a round's date window, but only its bold game counts.</li>
     <li>Standings go by win-loss record. Ties in record are broken by total points scored, then head to head record between the tied teams (combined record if three or more are tied), then fewest total points allowed, then a coin flip by the commissioner.</li>
     <li><strong>Joining the league:</strong> sign in with Google or any email, then open the commissioner's invite link or enter the league password. Type your team name and coach name and tap Join the league. Only league members can see coaches, rosters, the draft and results.</li>
-    <li><strong>Your name, team name, team logo and email</strong> are set on <a href="#profile">My Profile</a> under Settings, any time. A new team logo shows to everyone right away; any coach can report a logo, and the commissioner can remove one or lock a team's uploads. The commissioner can rename any team.</li>
+    <li><strong>Your name, team name, team logo and email</strong> are set on <a href="#profile">My Profile</a> under Settings, any time. A new team logo shows to everyone right away. The commissioner can also change or remove any team's logo. The commissioner can rename any team.</li>
    </ol></section>
    <section><h3>Draft & rosters</h3><ol>
     <li>Every roster holds five starters (any position), two reserves, one team offense and one team defense. Offense and defense can come from different schools, such as Purdue offense with Indiana defense.</li>
@@ -1503,7 +1503,8 @@ function logoOf(cid){const p=(S.logoPend||{})[cid];if(myCid()===cid&&p&&p.status
 function teamBadge(cid,cls=''){const c=coachById(cid)||{};const L=logoOf(cid);
   return `<span class="sava tbadge ${cls}" style="background:hsl(${hueOf((c.name||'')+(c.team||''))} 55% 38%)">${initials(c.team||c.name)}${L?`<img src="${L.url}" alt="" onerror="this.remove()">`:''}</span>`}
 function logoWaiting(){return Object.values(S.logoPend||{}).filter(p=>p&&p.status==='pending').length+(S.logoReports||[]).length}
-function ensureLogoSubs(){if(typeof db==='undefined'||!db)return;
+function ensureLogoSubs(){return; // no approvals, reports or history since Dec 17
+  if(typeof db==='undefined'||!db)return;
   if(S.admin&&!LSUB.admin){LSUB.admin=true;const bad=()=>{S.logoRules=false;render()};
     db.collection('logopending').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=x.data());S.logoPend=m;S.logoRules=true;render()},bad);
     db.collection('logoreports').onSnapshot(q=>{S.logoReports=q.docs.map(x=>({...x.data(),_id:x.id})).sort((a,b)=>(b.at||0)-(a.at||0));render()},bad);
@@ -1511,7 +1512,7 @@ function ensureLogoSubs(){if(typeof db==='undefined'||!db)return;
   const m=myCid();if(S.admin||!m||LSUB.own===m)return;if(LSUB.ownUnsub)try{LSUB.ownUnsub()}catch(e){}LSUB.own=m;
   LSUB.ownUnsub=db.doc('logopending/'+m).onSnapshot(s=>{S.logoPend={[m]:s.exists?s.data():null};render()},()=>{})}
 const lid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-function logoLogAdd(cid,act,note){return db.doc('logolog/'+lid()).set({cid,act,by:S.me||'',at:Date.now(),note:note||''}).catch(()=>{})}
+function logoLogAdd(){return Promise.resolve()} // logo history and reports dropped Dec 17 (coaches manage their own logos)
 const whoName=uid=>{if(!uid)return 'Someone';const cid=Object.entries(S.links||{}).find(([c,u])=>u===uid)?.[0];return cid?coachName(cid):(S.names&&S.names[uid])||'A league member'};
 async function logoPrep(file){
   if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw 'Please choose a PNG, JPG or WebP image.';
@@ -1533,11 +1534,10 @@ function logoEditor(cid){if(S.logoEd!==cid)return '';const a=(S.logos||{})[cid]|
     ${a.url?`<button class="sghost" data-act="logoRemove" data-c="${esc(cid)}">Remove logo</button>`:''}
     <button class="sghost" data-act="logoClose">Close</button></div>
     ${S.logoErr?`<div class="slogoerr">${esc(S.logoErr)}</div>`:''}
-    <div class="s2" style="margin-top:8px">PNG, JPG or WebP up to 2 MB. It is cropped to a square from the center and shrunk to load fast. Your new logo shows to everyone as soon as you save it. Any coach can report a logo, and the commissioner can remove it.${cur?'':' Without a logo the team keeps its initials badge.'}</div></div>`}
+    <div class="s2" style="margin-top:8px">PNG, JPG or WebP up to 2 MB. It is cropped to a square from the center and shrunk to load fast. Your new logo shows to everyone as soon as you save it. The commissioner can also change or remove it.${cur?'':' Without a logo the team keeps its initials badge.'}</div></div>`}
 function logoHeadNote(cid){const own=myCid()===cid,p=(S.logoPend||{})[cid],a=(S.logos||{})[cid]||{};const bits=[];
   if(own&&p&&p.status==='pending')bits.push('<span class="spill wait">Awaiting approval</span>');
   if(canLogo(cid))bits.push(`<button class="slinkbtn" data-act="logoEdit" data-c="${esc(cid)}">${a.url||(own&&p&&p.status==='pending')?'Change logo':'Add logo'}</button>`);
-  if(a.url&&!own&&S.me)bits.push(`<button class="slinkbtn" data-act="logoReport" data-c="${esc(cid)}">Report logo</button>`);
   let rej='';if(own&&p&&p.status==='rejected')rej=`<div class="slogoerr" style="margin:6px 0 0">Your logo was not approved${p.reason?`: ${esc(p.reason)}`:'.'} <button class="slinkbtn" data-act="logoDismiss">Dismiss</button></div>`;
   return bits.length||rej?`<div class="slogonote">${bits.join(' ')}</div>${rej}`:''}
 function vLogos(){
@@ -2079,7 +2079,7 @@ function seasonPanel(){
    <p class="small" style="margin:10px 0 0">${formatSummary(pl,n)}</p>
    <p class="tiny muted" style="margin:6px 0 0">${q===8?'An':'A'} ${q} team bracket${byes?` with ${byes} bye${byes>1?'s':''}`:''} takes ${pr} round${pr>1?'s':''}, one round per matchup. ${so.gap?`Every other round: an off round comes before each playoff round, so the regular season and each playoff round are final before the next playoff lineup is due.`:`Back to back: playoffs start the round right after the regular season, and playoff rounds overlap like regular rounds.`} ${gapOK(n)?'':`Every other round needs the season to end by Round ${PO_END[1]}, which a ${pr} round bracket cannot do. `}${regChoices(n,so.gap).length<3?`Only ${regChoices(n,so.gap).join(' or ')} regular season rounds keep the finish between Round ${PO_END[0]} and ${PO_END[1]}.`:''}</p></div>`;
 }
-const VIEWS={'profile':vProfile,'scoring':vScoring,'logo-approvals':vLogos,'game-log':vGameLog,'team-log':vTeamLog,'home':vHome,'draft-board':vDraftBoard,'player-pool':vPlayerPool,'team-pool':vTeamPool,'matchup':vMatchupPage,'matchups':vMatchups,'rounds':vRounds,'bracket':vBracket,'rosters':vRosters,'roster-changes':vChanges,'round-results':vResults,'standings':vStandings,'commissioner':vCommish};
+const VIEWS={'profile':vProfile,'scoring':vScoring,'game-log':vGameLog,'team-log':vTeamLog,'home':vHome,'draft-board':vDraftBoard,'player-pool':vPlayerPool,'team-pool':vTeamPool,'matchup':vMatchupPage,'matchups':vMatchups,'rounds':vRounds,'bracket':vBracket,'rosters':vRosters,'roster-changes':vChanges,'round-results':vResults,'standings':vStandings,'commissioner':vCommish};
 function previewBar(){const c=coachById(S.preview);return `<div class="notice" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:var(--accent)"><span><strong>Previewing as ${esc(c?.team||'')} · ${esc(c?.name||'')}.</strong> This is what that coach sees. Changes you make here are not saved.</span><button data-act="previewExit">Exit preview</button></div>`}
 function startPreview(cid){S.preview=cid;S.prevArr=null;S.admin=false;S.lineupSel=null;S.rosterView=cid;S.slp=null;const w=document.getElementById('who');if(w)w.textContent='Previewing as coach';location.hash='#rosters';render()}
 function endPreview(){S.preview=null;S.prevArr=null;S.admin=S.realAdmin;S.lineupSel=null;const w=document.getElementById('who');if(w)w.textContent=S.admin?'Commissioner view':'';location.hash='#commissioner';render()}
