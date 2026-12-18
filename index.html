@@ -1180,7 +1180,7 @@ const NAV=[
  ['Schedule',[['matchup','Matchup'],['matchups','Head to Head'],['rounds','Round Schedule'],['bracket','Playoff Bracket']]],
  ['Rosters',[['rosters','Roster Summary'],['roster-changes','Roster Changes']]],
  ['Results',[['round-results','Round Results'],['standings','Standings']]],
- ['Settings',[['profile','My Profile'],['commissioner','League Setup'],['scoring','Scoring Settings'],['logo-approvals','Team Logo Approval']]],
+ ['Settings',[['profile','My Profile'],['commissioner','League Setup'],['scoring','Scoring Settings'],['logo-approvals','Team Logos']]],
 ];
 function renderNav(){
   const cur0=(location.hash||'#home').slice(1);const cur={'game-log':'player-pool','team-log':'team-pool'}[cur0]||cur0; // logs open from the pools, so the pool stays highlighted
@@ -1229,7 +1229,7 @@ function vHome(){
     <li>On the <a href="#rounds">Round Schedule</a>, a team's players and units score only in the game where that team's name is bold. A team can appear twice in a round's date window, but only its bold game counts.</li>
     <li>Standings go by win-loss record. Ties in record are broken by total points scored, then head to head record between the tied teams (combined record if three or more are tied), then fewest total points allowed, then a coin flip by the commissioner.</li>
     <li><strong>Joining the league:</strong> sign in with Google or any email, then open the commissioner's invite link or enter the league password. Type your team name and coach name and tap Join the league. Only league members can see coaches, rosters, the draft and results.</li>
-    <li><strong>Your name, team name, team logo and email</strong> are set on <a href="#profile">My Profile</a> under Settings, any time. Team logos show once the commissioner approves them. The commissioner can rename any team.</li>
+    <li><strong>Your name, team name, team logo and email</strong> are set on <a href="#profile">My Profile</a> under Settings, any time. A new team logo shows to everyone right away; any coach can report a logo, and the commissioner can remove one or lock a team's uploads. The commissioner can rename any team.</li>
    </ol></section>
    <section><h3>Draft & rosters</h3><ol>
     <li>Every roster holds five starters (any position), two reserves, one team offense and one team defense. Offense and defense can come from different schools, such as Purdue offense with Indiana defense.</li>
@@ -1528,12 +1528,12 @@ function logoEditor(cid){if(S.logoEd!==cid)return '';const a=(S.logos||{})[cid]|
   const cur=logoOf(cid);
   return `<div class="slogoed"><div class="slogorow"><div><div class="s2">Now</div>${teamBadge(cid,'lg')}</div>${S.logoDraft?`<div class="slogoarrow">→</div><div><div class="s2">New</div><span class="sava tbadge lg"><img src="${S.logoDraft}" alt="New logo preview"></span></div>`:''}</div>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><label class="sghost slogopick">${S.logoDraft?'Choose a different image':'Choose image'}<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden></label>
-    ${S.logoDraft?`<button class="steal" data-act="logoSave">${S.admin?'Save':'Send for approval'}</button>`:''}
+    ${S.logoDraft?`<button class="steal" data-act="logoSave">Save logo</button>`:''}
     ${p&&p.status==='pending'&&!S.admin?`<button class="sghost" data-act="logoWithdraw">Withdraw pending logo</button>`:''}
     ${a.url?`<button class="sghost" data-act="logoRemove" data-c="${esc(cid)}">Remove logo</button>`:''}
     <button class="sghost" data-act="logoClose">Close</button></div>
     ${S.logoErr?`<div class="slogoerr">${esc(S.logoErr)}</div>`:''}
-    <div class="s2" style="margin-top:8px">PNG, JPG or WebP up to 2 MB. It is cropped to a square from the center and shrunk to load fast. ${S.admin?'As commissioner, your save goes to Team Logo Approval like any other upload.':'Your new logo shows to everyone once the commissioner approves it; until then you see it with Awaiting approval.'}${cur?'':' Without a logo the team keeps its initials badge.'}</div></div>`}
+    <div class="s2" style="margin-top:8px">PNG, JPG or WebP up to 2 MB. It is cropped to a square from the center and shrunk to load fast. Your new logo shows to everyone as soon as you save it. Any coach can report a logo, and the commissioner can remove it.${cur?'':' Without a logo the team keeps its initials badge.'}</div></div>`}
 function logoHeadNote(cid){const own=myCid()===cid,p=(S.logoPend||{})[cid],a=(S.logos||{})[cid]||{};const bits=[];
   if(own&&p&&p.status==='pending')bits.push('<span class="spill wait">Awaiting approval</span>');
   if(canLogo(cid))bits.push(`<button class="slinkbtn" data-act="logoEdit" data-c="${esc(cid)}">${a.url||(own&&p&&p.status==='pending')?'Change logo':'Add logo'}</button>`);
@@ -1541,7 +1541,7 @@ function logoHeadNote(cid){const own=myCid()===cid,p=(S.logoPend||{})[cid],a=(S.
   let rej='';if(own&&p&&p.status==='rejected')rej=`<div class="slogoerr" style="margin:6px 0 0">Your logo was not approved${p.reason?`: ${esc(p.reason)}`:'.'} <button class="slinkbtn" data-act="logoDismiss">Dismiss</button></div>`;
   return bits.length||rej?`<div class="slogonote">${bits.join(' ')}</div>${rej}`:''}
 function vLogos(){
-  if(!S.admin)return dataNote()+head('Team Logo Approval','')+'<div class="empty">Commissioner only.</div>';
+  if(!S.admin)return dataNote()+head('Team Logos','')+'<div class="empty">Commissioner only.</div>';
   const cs=S.cfg.coaches;const pend=Object.entries(S.logoPend||{}).filter(([c,p])=>p&&p.status==='pending'&&cs.some(x=>x.id===c));const rep=(S.logoReports||[]).filter(r=>cs.some(x=>x.id===r.cid));
   const when=t=>t?new Date(t).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
   const rules=S.logoRules===false?`<div class="notice warn" style="margin-bottom:14px">Logo data could not be read. Paste the updated Firestore rules (they add logos, logopending, logoreports and logolog) in the Firebase console, then reload.</div>`:'';
@@ -1553,8 +1553,8 @@ function vLogos(){
   const teams=`<div class="tw"><table><thead><tr><th>Team</th><th>Showing</th><th></th><th>Uploads</th></tr></thead><tbody>${cs.map(c=>{const a=(S.logos||{})[c.id]||{};return `<tr><td><span class="tbrow">${teamBadge(c.id,'xs')}<span><strong>${esc(c.team||c.name)}</strong> <span class="tiny muted">${esc(c.name)}</span></span></span></td><td>${a.url?'Logo':'Initials'}</td><td>${a.url?`<button class="ghost" data-act="logoRemove" data-c="${esc(c.id)}">Remove logo</button>`:''} <button class="ghost" data-act="logoEdit" data-c="${esc(c.id)}" data-go="1">Upload</button></td><td><button class="${a.locked?'pri':'ghost'}" data-act="logoLock" data-c="${esc(c.id)}">${a.locked?'Locked · unlock':'Lock uploads'}</button></td></tr>`}).join('')}</tbody></table></div>`;
   const acts={upload:'Uploaded',approve:'Approved',reject:'Rejected',remove:'Removed',withdraw:'Withdrew',report:'Reported',keep:'Kept after report',lock:'Locked uploads',unlock:'Unlocked uploads'};
   const logH=(S.logoLog||[]).length?`<div class="tw"><table><thead><tr><th>When</th><th>Team</th><th>Action</th><th>By</th><th>Note</th></tr></thead><tbody>${S.logoLog.slice(0,100).map(x=>`<tr><td class="small">${when(x.at)}</td><td>${esc(coachTeam(x.cid)||coachName(x.cid)||x.cid)}</td><td>${acts[x.act]||esc(x.act)}</td><td>${esc(whoName(x.by))}</td><td class="small">${esc(x.note||'')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted small">No logo activity yet.</p>';
-  return dataNote()+head('Team Logo Approval','New and changed team logos wait here until you approve them. Until then everyone else keeps seeing the team’s current logo or initials badge; the uploading coach sees his with Awaiting approval.')+rules+
-    `<h3>Waiting for approval (${pend.length})</h3>${pendH}<h3 style="margin-top:20px">Reported logos (${rep.length})</h3>${repH}<h3 style="margin-top:20px">Teams</h3>${teams}<h3 style="margin-top:20px">History</h3>${logH}`}
+  return dataNote()+head('Team Logos','Coaches’ logos go live as soon as they save them. Reported logos land here; you can keep or remove them, remove any logo, upload for a team, or lock a team’s uploads. Every change is in the history.')+rules+
+    `${pend.length?`<h3>Older uploads waiting (${pend.length})</h3>${pendH}`:''}<h3>Reported logos (${rep.length})</h3>${repH}<h3 style="margin-top:20px">Teams</h3>${teams}<h3 style="margin-top:20px">History</h3>${logH}`}
 /* ===== Scoring Settings page ===== */
 const uStr=u=>({base:String(u.base),mid:String(u.mid),slope:String(u.slope),floor:u.floor==null?'':String(u.floor),ceil:u.ceil==null?'':String(u.ceil)});
 function scForm(set){return {stats:set.stats.map(x=>({...x,w:String(x.w)})),O:uStr(set.off),D:uStr(set.def),tb:set.tb.map(x=>({...x})),starters:String(set.starters||5)}}
@@ -1647,7 +1647,7 @@ function vProfile(){
   if(!S.loaded)return dataNote()+intro;
   const cid=myCid();const f=profForm();const errs=profErrs(f);const ro=!canProfile();
   const fld=(id,lab,val,extra='')=>`<label class="f" style="flex:1 1 200px">${lab}<input id="${id}" class="pfin" value="${esc(val)}" ${extra} ${ro?'disabled':''}></label>`;
-  const logo=cid?`<div class="panel"><h3>Team logo</h3><div class="row" style="gap:14px;align-items:center;flex-wrap:wrap">${teamBadge(cid,'lg')}<div><div class="small">${(S.logos||{})[cid]?.url?'Your team logo is showing to the league.':'No logo yet, so your team shows its initials badge.'}</div>${logoHeadNote(cid)}</div></div><div style="margin-top:10px">${logoEditor(cid)}</div><p class="tiny muted" style="margin:8px 0 0">New logos show to the league once the commissioner approves them.</p></div>`
+  const logo=cid?`<div class="panel"><h3>Team logo</h3><div class="row" style="gap:14px;align-items:center;flex-wrap:wrap">${teamBadge(cid,'lg')}<div><div class="small">${(S.logos||{})[cid]?.url?'Your team logo is showing to the league.':'No logo yet, so your team shows its initials badge.'}</div>${logoHeadNote(cid)}</div></div><div style="margin-top:10px">${logoEditor(cid)}</div><p class="tiny muted" style="margin:8px 0 0">A new logo shows to the league as soon as you save it.</p></div>`
     :'<div class="panel"><h3>Team logo</h3><p class="small muted" style="margin:0">You are not linked to a team, so there is no team logo to set.</p></div>';
   return dataNote()+intro+`<div class="stack"><div class="panel"><h3>About you</h3><div class="row" style="gap:10px;flex-wrap:wrap">${fld('pf_first','First name',f.first,'maxlength="30" autocomplete="given-name"')}${fld('pf_last','Last name',f.last,'maxlength="30" autocomplete="family-name"')}</div>
     <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:8px">${cid?fld('pf_team','Team name',f.team,'maxlength="40"'):''}${fld('pf_email','Email (only you and the commissioner see it)',f.email,'type="email" maxlength="80" autocomplete="email"')}</div>
@@ -2111,7 +2111,7 @@ V.addEventListener('click',async e=>{
   if(a==='tlBack'){const f=S.tlFrom||'team-pool';S.tlFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash='#'+f;return}
   if(a==='logoEdit'){const c=b.dataset.c;S.logoEd=c;S.logoDraft=null;S.logoErr='';if(b.dataset.go){S.rosterView=c;S.rvAuto=null;S.slp=null;location.hash='#rosters'}render();return}
   if(a==='logoClose'){S.logoEd=null;S.logoDraft=null;S.logoErr='';render();return}
-  if(a==='logoSave'){const c=S.logoEd,d=S.logoDraft;if(!c||!d)return;try{await db.doc('logopending/'+c).set({url:d,by:S.me||'',at:Date.now(),status:'pending'});logoLogAdd(c,'upload');S.logoPend={...(S.logoPend||{}),[c]:{url:d,by:S.me,at:Date.now(),status:'pending'}};S.logoEd=null;S.logoDraft=null;toast(S.admin?'Logo saved to Logo approvals.':'Logo sent to the commissioner for approval.')}catch(e){console.error(e);S.logoErr='Could not save the logo. '+(String(e).includes('ermission')?'The commissioner needs to paste the updated Firestore rules, or uploads are locked for this team.':'Check your connection and try again.')}render();return}
+  if(a==='logoSave'){const c=S.logoEd,d=S.logoDraft;if(!c||!d)return;try{await db.doc('logos/'+c).set({url:d,by:S.me||'',at:Date.now()},{merge:true});logoLogAdd(c,'upload');if((S.logoPend||{})[c])db.doc('logopending/'+c).delete().catch(()=>{});S.logos={...(S.logos||{}),[c]:{...((S.logos||{})[c]||{}),url:d}};S.logoEd=null;S.logoDraft=null;toast('Logo saved. It now shows for the whole league.')}catch(e){console.error(e);S.logoErr='Could not save the logo. '+(String(e).includes('ermission')?'Uploads may be locked for this team, or the commissioner needs to paste the updated Firestore rules.':'Check your connection and try again.')}render();return}
   if(a==='logoWithdraw'){const c=S.logoEd||myCid();try{await db.doc('logopending/'+c).delete();logoLogAdd(c,'withdraw');toast('Pending logo withdrawn.')}catch(e){toast('Could not withdraw it. Try again.')}render();return}
   if(a==='logoDismiss'){const c=myCid();try{await db.doc('logopending/'+c).delete()}catch(e){}render();return}
   if(a==='logoRemove'){const c=b.dataset.c,id=b.dataset.id;if(!confirm(`Remove the logo for ${coachTeam(c)||coachName(c)}? The initials badge comes back.`))return;

@@ -50,14 +50,16 @@ service cloud.firestore {
     match /coachlu/{uid} {
       allow write: if isMember() && request.auth.uid == uid;
     }
-    // Team logos (new Dec 17). logos/{team}: the approved logo every member sees (read and commissioner writes
-    // come from the rule at the top); a coach may only clear his own team's logo.
+    // Team logos. logos/{team}: the logo every member sees. A coach saves or clears his own team's logo directly
+    // (no approval since Dec 17), unless the commissioner locked uploads; only the commissioner sets the lock.
     function logoLocked(cid) { return exists(/databases/$(database)/documents/logos/$(cid))
                                 && get(/databases/$(database)/documents/logos/$(cid)).data.get('locked', false) == true; }
     match /logos/{cid} {
-      allow update: if isMember() && ownsTeam(cid)
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['url', 'removedBy', 'removedAt'])
-                    && request.resource.data.url == '';
+      allow create, update: if isMember() && ownsTeam(cid)
+                            && !(resource != null && resource.data.get('locked', false) == true)
+                            && request.resource.data.get('locked', false) == false
+                            && request.resource.data.get('url', '') is string
+                            && request.resource.data.get('url', '').size() < 700000;
     }
     // A coach's upload waiting for approval (or a rejection with its reason): only that coach and the commissioner see it.
     match /logopending/{cid} {
