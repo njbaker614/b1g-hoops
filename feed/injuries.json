@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 17, 2026",
- "updatedAt": "2026-12-17T11:37:32Z",
+ "asOf": "Dec 18, 2026",
+ "updatedAt": "2026-12-18T11:38:07Z",
  "players": {
   "eric-reibe-usc": {
    "s": "O",
@@ -46,15 +46,15 @@
   },
   "taylor-bol-bowen-ore": {
    "s": "O",
-   "note": "Upper body injury, interim coach Tony Stubblefield says he will miss an extended stretch; out Dec 5 vs USC.",
-   "src": "Yahoo Sports, box scores",
-   "ts": 1796470648608
+   "note": "Had his appendix removed, coach says he will miss an extended stretch.",
+   "src": "Covers, BVM Sports",
+   "ts": 1797593887283
   },
   "wesley-yates-iii-uw": {
    "s": "D",
-   "note": "Has missed seven straight games since playing Nov 19, including Dec 8 vs Southern Utah; no reason reported.",
-   "src": "Box scores",
-   "ts": 1796902644947
+   "note": "Calf injury, has not played since Nov 19 and has no timetable to return.",
+   "src": "Covers, box scores",
+   "ts": 1797593887283
   },
   "jacob-lanier-neb": {
    "s": "O",
@@ -63,22 +63,16 @@
    "ts": 1796557036988
   },
   "jesse-mcculloch-msu": {
-   "s": "D",
-   "note": "Injured, missed Dec 5 vs Drake and listed as out in previews for Dec 9 at Maryland; no return date reported.",
-   "src": "Game previews (News Minimalist), box scores",
-   "ts": 1796902644947
-  },
-  "nolan-groves-minn": {
-   "s": "D",
-   "note": "Played only 3 minutes Dec 2 vs Michigan State and missed the Dec 8 game vs Illinois; no reason reported.",
-   "src": "Box scores",
-   "ts": 1796902644947
+   "s": "O",
+   "note": "MCL sprain suffered early December, expected to miss two to three weeks.",
+   "src": "Covers, box scores",
+   "ts": 1797593887283
   },
   "moustapha-thiam-mich": {
    "s": "D",
-   "note": "Missed the Dec 9 game at Rutgers and the Dec 12 game vs Northwestern after playing Dec 5; no reason reported.",
-   "src": "Box scores",
-   "ts": 1797248229714
+   "note": "Ankle injury, missed the Dec 9 and Dec 12 games; listed questionable with no return date.",
+   "src": "Covers, box scores",
+   "ts": 1797593887283
   },
   "andrej-stojakovic-ill": {
    "s": "D",
@@ -94,15 +88,15 @@
   },
   "oscar-goodman-mich": {
    "s": "D",
-   "note": "Missed the Dec 12 game vs Northwestern after playing Dec 9 at Rutgers; had preseason back tightness, no reason reported.",
-   "src": "Box scores, ClickOnDetroit",
-   "ts": 1797334636602
+   "note": "Ankle injury, missed the Dec 12 game vs Northwestern; listed questionable with no return date.",
+   "src": "Covers, box scores",
+   "ts": 1797593887283
   },
   "jalen-cox-usc": {
    "s": "D",
-   "note": "Missed the Dec 13 game after playing Dec 8 vs San Diego; no reason reported.",
-   "src": "Box scores",
-   "ts": 1797334636602
+   "note": "Undisclosed injury, missed the Dec 13 game; listed questionable with no return date.",
+   "src": "Covers, box scores",
+   "ts": 1797593887283
   },
   "justin-pippen-osu": {
    "s": "D",
@@ -115,6 +109,42 @@
    "note": "Missed the Dec 15 game vs Morgan State after playing Dec 9 vs Michigan State; no reason reported.",
    "src": "Box scores, UMTerps recap",
    "ts": 1797507452762
+  },
+  "lino-mark-rut": {
+   "s": "D",
+   "note": "Illness, missed the Dec 16 game; status for the next game not yet reported.",
+   "src": "Covers, box scores",
+   "ts": 1797593887283
+  },
+  "jake-west-nu": {
+   "s": "D",
+   "note": "Missed the Dec 16 game after playing Dec 12; no reason reported.",
+   "src": "Box scores",
+   "ts": 1797593887283
+  },
+  "josh-ojianwuna-osu": {
+   "s": "D",
+   "note": "Missed the Dec 15 game vs Stony Brook after playing Dec 12; no reason reported.",
+   "src": "Box scores",
+   "ts": 1797593887283
+  },
+  "vaughn-karvala-ind": {
+   "s": "O",
+   "note": "Leg injury, expected to miss an extended period.",
+   "src": "Covers",
+   "ts": 1797593887283
+  },
+  "mady-traore-uw": {
+   "s": "O",
+   "note": "Undisclosed injury, expected to miss four to six weeks.",
+   "src": "Covers",
+   "ts": 1797593887283
+  },
+  "eric-freeny-ucla": {
+   "s": "D",
+   "note": "Undisclosed injury, ruled out since late November with no return timeline; has not played this season.",
+   "src": "Covers, box scores",
+   "ts": 1797593887283
   }
  }
 }
