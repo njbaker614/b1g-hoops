@@ -407,6 +407,21 @@ def members_report(db, league):
     for c, tm in teams.items():
         if c not in used:
             log(f'Team with no member account: {tm.get("team")} (coach on team list: {short(tm.get("name"))})')
+    # rosters: which belong to a current team
+    cur = dict(teams)
+    for u, d in lu.items():
+        if d and d.get('join') and d.get('cid') == 'j_' + u:
+            cur['j_' + u] = {'team': (d.get('join') or {}).get('team') if isinstance(d.get('join'), dict) else d.get('team'), 'name': d.get('name') or (mem.get(u) or {}).get('name')}
+    ros = {d.id: d.to_dict() for d in db.collection(f'{base}/rosters').stream()}
+    log(f'Rosters: {len(ros)} records; current teams: {len(cur)}.')
+    for rid, r in sorted(ros.items(), key=lambda x: (x[0] not in cur, x[0])):
+        n = len(r.get('starters') or []) + len(r.get('reserves') or [])
+        ts = r.get('ts') or r.get('updatedAt') or r.get('at')
+        when = dt.datetime.fromtimestamp(ts / 1000).strftime('%b %-d') if isinstance(ts, (int, float)) and ts > 1e11 else '?'
+        owner = cur.get(rid)
+        who = f'current team of {short((owner or {}).get("name"))}' if owner else (
+            f'old record of {short((mem.get(rid[2:]) or {}).get("name"))} ({"member" if rid[2:] in mem else "not a member"})' if rid.startswith('j_') else 'not a current team')
+        log(f'  {rid[:10]:10} | {who} | {n} players | fields: {", ".join(sorted(r))[:80]} | saved {when}')
     return True
 
 
