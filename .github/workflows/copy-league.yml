@@ -1,0 +1,36 @@
+# One time move of the league into the multiple leagues layout (Dec 2026). See sync/migrate.py.
+# Actions tab, "Copy league", Run workflow, pick a mode. practice writes nothing; nothing is ever deleted.
+name: Copy league
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'practice (writes nothing), copy, catchup (after the switch), rollback (after switching back)'
+        required: true
+        default: practice
+        type: choice
+        options: [practice, copy, catchup, rollback]
+
+concurrency:
+  group: league-update   # never runs at the same time as the League update
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install
+        run: pip install firebase-admin==6.5.0
+      - name: Copy league (${{ inputs.mode }})
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python sync/migrate.py --mode "${{ inputs.mode }}" --league b1g-hoops-2026

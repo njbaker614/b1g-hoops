@@ -70,6 +70,47 @@ SUFFIX = re.compile(r'-(jr|sr|ii|iii|iv)$')
 # Same player, different spelling (team, ESPN name slug without suffix) -> pool name slug without suffix
 ALIASES = {('OSU', 'john-mobley'): 'juni-mobley', ('MD', 'mike-mcnair'): 'michael-mcnair', ('MICH', 'marcus-moller'): 'marcus-mller'}
 COLLECTIONS = ['league', 'rosters', 'rounds', 'coachlu', 'players', 'changes']
+
+# Multiple leagues (stage 2, Dec 19). The job always works with the original record names below (league/config,
+# rounds/r1, ...), so none of the logic changes. B1G_LEAGUE (set in the workflows after the migration) says where
+# those records live: unset = the original places; set = leagues/<id>/... for league records and feed/... for the
+# shared Big Ten feed. Same mapping as LP() and SP() in index.html. Players stay shared at players/.
+LEAGUE = os.environ.get('B1G_LEAGUE', '').strip()
+LEAGUE_DOC = {'league/config': 'config/main', 'league/draft': 'config/draft', 'league/links': 'config/links',
+              'league/scoring': 'config/scoring', 'secret/league': 'secret/invite'}
+FEED_DOC = {'league/curstats': 'feed/curstats', 'league/injuries': 'feed/injuries', 'league/espn': 'feed/espn',
+            'league/tips': 'feed/tips'}
+SHARED_COLS = ('players', 'profiles', 'contacts', 'meta', 'site', 'feed', 'leagues')
+
+
+def db_path(key, league=None):
+    """Where the record the job calls `key` lives in the database."""
+    league = LEAGUE if league is None else league
+    if not league:
+        return key
+    if key in FEED_DOC:
+        return FEED_DOC[key]
+    if key.split('/')[0] in SHARED_COLS:
+        return key
+    return f'leagues/{league}/' + LEAGUE_DOC.get(key, key)
+
+
+def key_for(path, league=None):
+    """The record name the job uses for a database path (the reverse of db_path)."""
+    league = LEAGUE if league is None else league
+    if not league:
+        return path
+    for k, v in FEED_DOC.items():
+        if path == v:
+            return k
+    pre = f'leagues/{league}/'
+    if path.startswith(pre):
+        rest = path[len(pre):]
+        for k, v in LEAGUE_DOC.items():
+            if rest == v:
+                return k
+        return rest
+    return path
 LOG = []
 
 
@@ -125,9 +166,17 @@ def firestore_client():
 
 def load_state(db):
     st = {}
-    for c in COLLECTIONS:
+    if LEAGUE:
+        # league setup docs (config/*), the shared feed (feed/*), then the league's own collections and the shared players
+        cols = [f'leagues/{LEAGUE}/config', 'feed'] + [f'leagues/{LEAGUE}/{c}' for c in COLLECTIONS if c not in ('league', 'players')] + ['players']
+    else:
+        cols = COLLECTIONS
+    for c in cols:
         for d in db.collection(c).stream():
-            st[f'{c}/{d.id}'] = d.to_dict()
+            k = key_for(f'{c}/{d.id}')
+            if LEAGUE and c == f'leagues/{LEAGUE}/config' and k == f'config/{d.id}':
+                k = f'league/{d.id}'  # an unexpected setup doc keeps a league/ name
+            st[k] = d.to_dict()
     return json.loads(json.dumps(st, default=str))
 
 
@@ -327,9 +376,9 @@ def lock_watch(a, minutes):
             hub.close()
         for path, data, merge in writes:
             if a.dry_run or db is None:
-                log(f'[dry run] {"update" if merge else "set"} {path}: ' + (json.dumps(data, default=str) if os.environ.get('SYNC_FULL_LOG') else ', '.join(data)))
+                log(f'[dry run] {"update" if merge else "set"} {db_path(path)}: ' + (json.dumps(data, default=str) if os.environ.get('SYNC_FULL_LOG') else ', '.join(data)))
             else:
-                db.document(path).set(data, merge=merge)
+                db.document(db_path(path)).set(data, merge=merge)
         when = dt.datetime.fromtimestamp(t / 1000, ET).strftime('%-I:%M %p')
         if locked:
             log(f"{when}: Round {', '.join(map(str, locked))} rosters set {round((at_ms - t) / 1000)} seconds after the first tip.")
@@ -807,6 +856,8 @@ def main():
     now_et = now.astimezone(ET)
     iso = now.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
+    if LEAGUE:
+        log(f'League: {LEAGUE}')
     db = None
     if a.state:
         state = json.load(open(a.state))
@@ -989,9 +1040,9 @@ def main():
         log('Nothing changed.')
     for path, data, merge in writes:
         if a.dry_run or db is None:
-            log(f'[dry run] {"merge" if merge else "set"} {path}: {json.dumps(data) if os.environ.get("SYNC_FULL_LOG") else json.dumps(data)[:300]}')
+            log(f'[dry run] {"merge" if merge else "set"} {db_path(path)}: {json.dumps(data) if os.environ.get("SYNC_FULL_LOG") else json.dumps(data)[:300]}')
         else:
-            db.document(path).set(data, merge=merge)
+            db.document(db_path(path)).set(data, merge=merge)
     summ = os.environ.get('GITHUB_STEP_SUMMARY')
     if summ:
         with open(summ, 'a') as f:

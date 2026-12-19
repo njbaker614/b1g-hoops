@@ -1,0 +1,415 @@
+"""One time move of the league into the multiple leagues layout (stage 2, Dec 19 2026).
+
+Run from GitHub: Actions, "Copy league", Run workflow, pick a mode. Modes:
+  practice  reads everything and reports what a copy would do. Writes nothing.
+  copy      copies every league record into leagues/<id>/... and the shared feed into feed/..., records a
+            fingerprint of every record copied, then reads every copy back and compares it field by field with
+            the original. Refuses to start if a copy already exists and differs (so it can be rerun safely).
+  catchup   after the switch: copies originals that changed after the copy (a lineup saved in the gap),
+            only where the copy itself has not changed since. Reports anything changed on both sides.
+  rollback  after switching back: copies records that changed in the new place after the copy back to the
+            original places, only where the original has not changed since. Reports conflicts.
+Nothing is ever deleted. The originals stay where they are as the backup.
+
+The report lists record paths, counts and field names only, never values (the Actions log is public).
+Uses the FIREBASE_SERVICE_ACCOUNT secret, like the League update.
+"""
+import argparse, datetime as dt, hashlib, json, os, sys
+
+LEAGUE_DOC = {'league/config': 'config/main', 'league/draft': 'config/draft', 'league/links': 'config/links',
+              'league/scoring': 'config/scoring', 'secret/league': 'secret/invite'}
+FEED_DOC = {'league/curstats': 'feed/curstats', 'league/injuries': 'feed/injuries', 'league/espn': 'feed/espn',
+            'league/tips': 'feed/tips'}
+LEAGUE_COLS = ['league', 'secret', 'members', 'rosters', 'rounds', 'coachlu', 'changes', 'logos',
+               'logopending', 'logoreports', 'logolog']          # copied into the league
+SHARED_COLS = ['players', 'profiles', 'contacts', 'meta']        # shared, stay where they are
+NEW_COLS = ['leagues', 'feed', 'site']                           # the new layout itself
+ADDED = ('role', 'cid')                                          # fields the copy adds to member records
+LOG = []
+
+
+def log(*a):
+    s = ' '.join(str(x) for x in a)
+    LOG.append(s)
+    print(s, flush=True)
+
+
+def canon(d):
+    return json.dumps(d, sort_keys=True, separators=(',', ':'), default=str, ensure_ascii=False)
+
+
+def fp(d):
+    return None if d is None else hashlib.sha256(canon(d).encode()).hexdigest()[:20]
+
+
+def target_of(path, league):
+    if path in FEED_DOC:
+        return FEED_DOC[path]
+    return f'leagues/{league}/' + LEAGUE_DOC.get(path, path)
+
+
+def source_of(target, league):
+    for k, v in FEED_DOC.items():
+        if target == v:
+            return k
+    rest = target[len(f'leagues/{league}/'):]
+    for k, v in LEAGUE_DOC.items():
+        if rest == v:
+            return k
+    return rest
+
+
+# ---------------------------------------------------------------- database access (real or a test file)
+class Fake:
+    """A stand in for Firestore over a {path: data} dict, for testing on a saved copy of the league."""
+    class Snap:
+        def __init__(self, path, data):
+            self.id = path.split('/')[-1]
+            self.path = path
+            self._d = data
+            self.exists = data is not None
+
+        def to_dict(self):
+            return json.loads(json.dumps(self._d)) if self._d is not None else None
+
+    class Ref:
+        def __init__(self, db, path):
+            self.db, self.path, self.id = db, path, path.split('/')[-1]
+
+        def get(self):
+            return Fake.Snap(self.path, self.db.docs.get(self.path))
+
+        def stream(self):
+            n = self.path.count('/') + 2
+            for p in sorted(self.db.docs):
+                if p.startswith(self.path + '/') and p.count('/') + 1 == n:
+                    yield Fake.Snap(p, self.db.docs[p])
+
+        def collections(self):
+            n = self.path.count('/') + 2
+            ids = sorted({p.split('/')[n - 1] for p in self.db.docs if p.startswith(self.path + '/') and p.count('/') + 1 > n})
+            return [Fake.Ref(self.db, f'{self.path}/{i}') for i in ids]
+
+        def set(self, data, merge=False):
+            self.db.docs[self.path] = {**(self.db.docs.get(self.path) or {}), **data} if merge else json.loads(json.dumps(data))
+            self.db.writes += 1
+
+    class Batch:
+        def __init__(self):
+            self.ops = []
+
+        def set(self, ref, data):
+            self.ops.append((ref, data))
+
+        def commit(self):
+            for ref, data in self.ops:
+                ref.set(data)
+
+    def __init__(self, docs):
+        self.docs, self.writes = docs, 0
+
+    def collections(self):
+        return [Fake.Ref(self, c) for c in sorted({p.split('/')[0] for p in self.docs})]
+
+    def collection(self, p):
+        return Fake.Ref(self, p)
+
+    def document(self, p):
+        return Fake.Ref(self, p)
+
+    def batch(self):
+        return Fake.Batch()
+
+    def get_all(self, refs):
+        return [r.get() for r in refs]
+
+
+def client(fake):
+    if fake:
+        return Fake(json.load(open(fake)))
+    import firebase_admin
+    from firebase_admin import credentials, firestore
+    raw = os.environ.get('FIREBASE_SERVICE_ACCOUNT', '').strip()
+    if not raw:
+        sys.exit('FIREBASE_SERVICE_ACCOUNT secret is missing.')
+    firebase_admin.initialize_app(credentials.Certificate(json.loads(raw)))
+    return firestore.client()
+
+
+def read_many(db, paths):
+    out = {}
+    paths = list(paths)
+    for i in range(0, len(paths), 200):
+        for s in db.get_all([db.document(p) for p in paths[i:i + 200]]):
+            out[s.reference.path if hasattr(s, 'reference') else s.path] = s.to_dict() if s.exists else None
+    return out
+
+
+def write_many(db, items):
+    """items: [(path, data)]; plain set (not merge), in batches."""
+    b, n, size = db.batch(), 0, 0
+    for path, data in items:
+        b.set(db.document(path), data)
+        n += 1
+        size += len(canon(data))
+        if n >= 100 or size > 4_000_000:
+            b.commit()
+            b, n, size = db.batch(), 0, 0
+    if n:
+        b.commit()
+
+
+# ---------------------------------------------------------------- the plan
+def read_legacy(db):
+    docs, unknown = {}, {}
+    for c in db.collections():
+        cid = c.id
+        if cid in NEW_COLS:
+            continue
+        rows = {f'{cid}/{d.id}': d.to_dict() for d in db.collection(cid).stream()}
+        if cid in LEAGUE_COLS or cid in SHARED_COLS:
+            docs.update(rows)
+        else:
+            unknown[cid] = len(rows)
+    return docs, unknown
+
+
+def plan(legacy, league, now_iso):
+    """Every record the copy writes: {target path: (source path or None, data)}."""
+    out = {}
+    admins = list(((legacy.get('meta/admins') or {}).get('uids')) or [])
+    links = ((legacy.get('league/links') or {}).get('map')) or {}
+    by_uid = {u: c for c, u in links.items()}
+    coach_ids = {c.get('id') for c in ((legacy.get('league/config') or {}).get('coaches') or []) if isinstance(c, dict)}
+    for path, data in legacy.items():
+        col = path.split('/')[0]
+        if col not in LEAGUE_COLS:
+            continue
+        doc = dict(data or {})
+        if col == 'members':
+            uid = path.split('/', 1)[1]
+            doc['role'] = 'commissioner' if uid in admins else 'coach'
+            cid = by_uid.get(uid) or (('j_' + uid) if ('j_' + uid) in coach_ids else '')
+            if cid:
+                doc['cid'] = cid
+        out[target_of(path, league)] = (path, doc)
+    for uid in admins:  # the commissioner may never have needed a member record
+        t = f'leagues/{league}/members/{uid}'
+        if t not in out:
+            name = ((legacy.get(f'profiles/{uid}') or {}).get('name')) or ''
+            doc = {'name': name, 'role': 'commissioner', 'ts': int(dt.datetime.now().timestamp() * 1000), 'migrated': True}
+            cid = by_uid.get(uid) or (('j_' + uid) if ('j_' + uid) in coach_ids else '')
+            if cid:
+                doc['cid'] = cid
+            out[t] = (None, doc)
+    cfg = legacy.get('league/config') or {}
+    out[f'leagues/{league}'] = (None, {'name': cfg.get('name') or league, 'season': '2026-27', 'createdAt': now_iso,
+                                        'createdBy': admins[0] if admins else '', 'migratedFrom': 'original layout'})
+    out['site/settings'] = (None, {'owners': admins, 'allowAnyoneToCreate': False, 'createdAt': now_iso})
+    return out, admins
+
+
+def strip_added(src, tgt):
+    """A member copy minus the fields the copy added, for comparing with the original."""
+    if tgt is None:
+        return None
+    t = dict(tgt)
+    for k in ADDED:
+        if k not in (src or {}):
+            t.pop(k, None)
+    return t
+
+
+def field_diff(a, b):
+    a, b = a or {}, b or {}
+    return sorted(k for k in set(a) | set(b) if canon(a.get(k)) != canon(b.get(k)))
+
+
+# ---------------------------------------------------------------- modes
+def summary_counts(pl):
+    cnt = {}
+    for t in pl:
+        parts = t.split('/')
+        key = parts[0] if parts[0] != 'leagues' else ('/'.join(parts[:3]) if len(parts) > 2 else 'leagues')
+        cnt[key] = cnt.get(key, 0) + 1
+    return cnt
+
+
+def run(db, mode, league):
+    now_iso = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    rec_path = f'leagues/{league}/_migration/copy'
+    legacy, unknown = read_legacy(db)
+    log(f'Mode: {mode}. League id: {league}. Original records read: {len(legacy)}.')
+    for c, n in unknown.items():
+        log(f'NOTE: collection "{c}" ({n} records) is not part of the league layout and is left as is.')
+    pl, admins = plan(legacy, league, now_iso)
+    big = [t for t, (_, d) in pl.items() if len(canon(d)) > 900_000]
+    for t in big:
+        log(f'WARNING: {t} is close to the 1 MiB record limit.')
+    rec = (db.document(rec_path).get().to_dict() or None)
+
+    if mode in ('practice', 'copy'):
+        cur = read_many(db, list(pl) + [rec_path])
+        exist_same = [t for t in pl if cur.get(t) is not None and canon(cur[t]) == canon(pl[t][1])]
+        exist_diff = [t for t in pl if cur.get(t) is not None and canon(cur[t]) != canon(pl[t][1])
+                      and t not in (f'leagues/{league}', 'site/settings')
+                      and not (pl[t][0] is None and t.startswith(f'leagues/{league}/members/'))]
+        roles = {}
+        for t, (s, d) in pl.items():
+            if t.startswith(f'leagues/{league}/members/'):
+                roles[d['role']] = roles.get(d['role'], 0) + 1
+        log(f'Site Owner accounts (from the commissioner list): {len(admins)}.')
+        log('Members to copy: ' + ', '.join(f'{n} {r}' for r, n in sorted(roles.items())) + '.')
+        log('Records the copy writes, by place: ' + ', '.join(f'{k} {v}' for k, v in sorted(summary_counts(pl).items())) + '.')
+        unmapped = [s for t, (s, _) in pl.items() if s and s.startswith('league/') and s not in LEAGUE_DOC and s not in FEED_DOC]
+        for s in unmapped:
+            log(f'NOTE: {s} is not a known setup record; it is copied to {target_of(s, league)}.')
+        log(f'Already copied and identical: {len(exist_same)}. Already copied but different: {len(exist_diff)}.')
+        for t in exist_diff[:30]:
+            log(f'  different: {t} (fields: {", ".join(field_diff(cur[t], pl[t][1]))})')
+        if mode == 'practice':
+            log('Practice run: nothing was written.')
+            return True
+        if exist_diff:
+            log('STOPPED: some copies already exist and differ from the originals. Nothing was written. '
+                'If the site has already switched, use catchup instead.')
+            return False
+        if rec and rec.get('switched'):
+            log('STOPPED: this league is marked as switched. Use catchup instead. Nothing was written.')
+            return False
+        keep = {t: d for t, (s, d) in pl.items()}
+        # keep the existing league and site records if present (a rerun must not reset them)
+        for t, (s, d) in pl.items():
+            if s is None and cur.get(t) is not None:   # records the copy creates (league, site, a commissioner's member record)
+                keep[t] = cur[t]
+        todo = [(t, d) for t, d in keep.items() if canon(cur.get(t)) != canon(d)]
+        write_many(db, todo)
+        record = {'at': now_iso, 'league': league,
+                  'src': {s: fp(legacy[s]) for t, (s, d) in pl.items() if s},
+                  'tgt': {t: fp(d) for t, d in keep.items()},
+                  'map': {s: t for t, (s, d) in pl.items() if s}}
+        db.document(rec_path).set(record)
+        log(f'Copied {len(todo)} records ({len(keep) - len(todo)} were already copied and identical).')
+        return verify(db, pl, legacy, league)
+
+    if not rec:
+        log('STOPPED: no copy record found. Run copy first.')
+        return False
+
+    if mode == 'catchup':
+        tg = read_many(db, list(pl))
+        did, conflicts, gone = [], [], []
+        for s in [p for p in rec['src'] if p not in legacy]:
+            gone.append(s)
+        for t, (s, d) in pl.items():
+            if not s:
+                continue
+            src_then = rec['src'].get(s)
+            if src_then == fp(legacy[s]):
+                continue                                   # original unchanged since the copy
+            tgt_then = rec['tgt'].get(t)
+            tgt_now = fp(tg.get(t))
+            if tgt_now == tgt_then or (tgt_then is None and tg.get(t) is None):
+                did.append((t, s, d))
+            else:
+                conflicts.append((t, s))
+        write_many(db, [(t, d) for t, s, d in did])
+        for t, s, d in did:
+            rec['src'][s] = fp(legacy[s])
+            rec['tgt'][t] = fp(d)
+            rec['map'][s] = t
+            log(f'  caught up: {s} -> {t}')
+        for t, s in conflicts:
+            log(f'  CONFLICT (changed in both places, left alone): {s} and {t} '
+                f'(fields: {", ".join(field_diff(strip_added(legacy[s], tg.get(t)), legacy[s]))})')
+        for s in gone:
+            log(f'  NOTE: {s} no longer exists in the original place (nothing deleted anywhere).')
+        rec['caughtUpAt'] = now_iso
+        rec['switched'] = True
+        db.document(rec_path).set(rec)
+        log(f'Catch up: {len(did)} records copied, {len(conflicts)} conflicts.')
+        return not conflicts
+
+    if mode == 'rollback':
+        # everything in the new place now (league collections and the shared feed)
+        newdocs = {}
+        for c in db.document(f'leagues/{league}').collections():
+            if c.id == '_migration':
+                continue
+            for d in c.stream():
+                newdocs[f'leagues/{league}/{c.id}/{d.id}'] = d.to_dict()
+        for d in db.collection('feed').stream():
+            newdocs[f'feed/{d.id}'] = d.to_dict()
+        did, conflicts = [], []
+        for t, data in newdocs.items():
+            if rec['tgt'].get(t) == fp(data):
+                continue                                   # unchanged since the copy
+            s = source_of(t, league)
+            if rec['src'].get(s) == fp(legacy.get(s)) or (s not in rec['src'] and s not in legacy):
+                back = dict(data)
+                if s.startswith('members/'):
+                    back = {k: v for k, v in back.items() if k not in ADDED or k in (legacy.get(s) or {})}
+                did.append((s, back, t))
+            else:
+                conflicts.append((t, s))
+        write_many(db, [(s, d) for s, d, t in did])
+        for s, d, t in did:
+            log(f'  copied back: {t} -> {s}')
+        for t, s in conflicts:
+            log(f'  CONFLICT (changed in both places, left alone): {t} and {s}')
+        rec['rolledBackAt'] = now_iso
+        rec['switched'] = False
+        db.document(rec_path).set(rec)
+        log(f'Rollback: {len(did)} records copied back, {len(conflicts)} conflicts.')
+        return not conflicts
+
+    log(f'Unknown mode {mode}')
+    return False
+
+
+def verify(db, pl, legacy, league):
+    got = read_many(db, list(pl))
+    bad = []
+    for t, (s, d) in pl.items():
+        g = got.get(t)
+        if g is None:
+            bad.append((t, ['missing']))
+            continue
+        if s:  # a copied record: must match the original field by field (member records may add role and cid)
+            want = legacy[s]
+            have = strip_added(want, g) if s.startswith('members/') else g
+            diff = field_diff(have, want)
+            if diff:
+                bad.append((t, diff))
+            if s.startswith('members/') and g.get('role') not in ('coach', 'commissioner'):
+                bad.append((t, ['role']))
+    checked = len(pl)
+    if bad:
+        log(f'CHECK FAILED: {len(bad)} of {checked} records differ.')
+        for t, diff in bad[:50]:
+            log(f'  {t}: {", ".join(diff)}')
+        return False
+    log(f'Check passed: all {checked} records read back and match the originals field by field.')
+    return True
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--mode', required=True, choices=['practice', 'copy', 'catchup', 'rollback'])
+    ap.add_argument('--league', default='b1g-hoops-2026')
+    ap.add_argument('--fake', help='test: read and write this {path: data} JSON file instead of Firebase')
+    ap.add_argument('--fake-out', help='test: save the fake database here afterwards')
+    a = ap.parse_args()
+    db = client(a.fake)
+    ok = run(db, a.mode, a.league)
+    if a.fake and a.fake_out:
+        json.dump(db.docs, open(a.fake_out, 'w'))
+    summ = os.environ.get('GITHUB_STEP_SUMMARY')
+    if summ:
+        with open(summ, 'a') as f:
+            f.write(f'### Copy league: {a.mode}\n\n' + '\n'.join('- ' + x for x in LOG) + '\n')
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == '__main__':
+    main()

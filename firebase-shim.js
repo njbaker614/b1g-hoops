@@ -19,15 +19,24 @@
       if(needsVerify(user)){try{await user.reload()}catch(e){}}/* picks up a just clicked verification link */
       let admins=null,member=false;
       if(user){
+        if(LEAGUE()){
+          /* Multiple leagues: commissioner = this league's member record says so, or the Site Owner (site/settings). */
+          let owner=false,role='';
+          try{const s=await fs.getDoc(fs.doc(F,'site/settings'));owner=s.exists()&&(s.data().owners||[]).includes(user.uid)}catch(e){}
+          try{const m=await fs.getDoc(fs.doc(F,LPS('members/'+user.uid)));if(m.exists()){member=true;role=m.data().role||'coach'}}catch(e){}
+          if(owner)member=true;
+          admins=(owner||role==='commissioner')?[user.uid]:[];
+        }else{
         try{const s=await fs.getDoc(fs.doc(F,'meta/admins'));admins=s.exists()?(s.data().uids||[]):null}catch(e){admins=[]}
         if(admins&&admins.includes(user.uid))member=true;
         else{try{member=(await fs.getDoc(fs.doc(F,LPS('members/'+user.uid)))).exists()}catch(e){member=false}}
+        }
         if(member)fs.setDoc(fs.doc(F,'profiles/'+user.uid),{name:user.displayName||String(user.email||'').split('@')[0],email:''},{merge:true}).catch(()=>{});
       }
       const ctx={fs,F,A,au,user,admins,member};
       if(member)dropInvite();
       bar({state:user?'in':'out',ctx});
-      if(user&&admins&&admins.includes(user.uid)){importOffer(ctx);
+      if(user&&admins&&admins.includes(user.uid)){if(!LEAGUE())importOffer(ctx);
         fs.getDoc(fs.doc(F,LPS('secret/league'))).then(s=>{if(!s.exists())pwPanel(ctx,true)}).catch(()=>{})}
       return ctx;
     })().catch(e=>{console.error(e);bar({state:'err',msg:String(e.message||e)});return null});
@@ -50,7 +59,8 @@
   /* Sign in bar */
   function el(h){const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild}
   /* League data path from the page's league layer (multiple leagues); unchanged paths until the migration. */
-  const LPS=p=>(window.B1G_LP||(x=>x))(p);
+  const LEAGUE=()=>window.B1G_LEAGUE||'';
+  const LPS=p=>{const L=LEAGUE();if(!L)return p;return 'leagues/'+L+'/'+(p==='secret/league'?'secret/invite':p)};
   /* Email and password accounts must verify their email (Google accounts are verified by Google). */
   const needsVerify=u=>!!u&&!u.emailVerified&&(u.providerData||[]).some(x=>x&&x.providerId==='password');
   function bar({state,ctx,msg}){
