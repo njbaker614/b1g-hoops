@@ -24,7 +24,7 @@ const seed = {
   [`${L}/logolog/a`]: { by: 'x' },
   'leagues/other/config/main': { name: 'Other' }, 'leagues/other/members/zed': { role: 'commissioner' },
 };
-await env.withSecurityRulesDisabled(async c => { for (const [p, v] of Object.entries(seed)) await setDoc(doc(c.firestore(), p), v); });
+await env.withSecurityRulesDisabled(async c => { const f = c.firestore(); for (const [p, v] of Object.entries(seed)) await setDoc(doc(f, p), v); });
 
 const g = (uid, ver = true) => env.authenticatedContext(uid, { email: uid + '@x.com', email_verified: ver }).firestore();
 const anon = env.unauthenticatedContext().firestore();
