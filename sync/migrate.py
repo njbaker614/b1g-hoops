@@ -9,6 +9,7 @@ Run from GitHub: Actions, "Copy league", Run workflow, pick a mode. Modes:
             only where the copy itself has not changed since. Reports anything changed on both sides.
   rollback  after switching back: copies records that changed in the new place after the copy back to the
             original places, only where the original has not changed since. Reports conflicts.
+  members   lists the copied member accounts (short names only, since the Actions log is public). Writes nothing.
 Nothing is ever deleted. The originals stay where they are as the backup.
 
 The report lists record paths, counts and field names only, never values (the Actions log is public).
@@ -238,6 +239,8 @@ def summary_counts(pl):
 def run(db, mode, league):
     now_iso = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     rec_path = f'leagues/{league}/_migration/copy'
+    if mode == 'members':
+        return members_report(db, league)
     legacy, unknown = read_legacy(db)
     log(f'Mode: {mode}. League id: {league}. Original records read: {len(legacy)}.')
     for c, n in unknown.items():
@@ -367,6 +370,46 @@ def run(db, mode, league):
     return False
 
 
+def short(name):
+    """First name and last initial (the log is public): 'Nick Baker' -> 'Nick B.', 'jo@x.com' -> 'j... (email)'."""
+    name = (name or '').strip()
+    if not name:
+        return '(no name)'
+    if '@' in name:
+        return name[0] + '... (email address as name)'
+    parts = name.split()
+    return parts[0] if len(parts) == 1 else f'{parts[0]} {parts[-1][0]}.'
+
+
+def members_report(db, league):
+    base = f'leagues/{league}'
+    cfg = db.document(f'{base}/config/main').get().to_dict() or {}
+    teams = {c.get('id'): c for c in (cfg.get('coaches') or []) if isinstance(c, dict)}
+    links = ((db.document(f'{base}/config/links').get().to_dict() or {}).get('map')) or {}
+    mem = {d.id: d.to_dict() for d in db.collection(f'{base}/members').stream()}
+    lu = {d.id: d.to_dict() for d in db.collection(f'{base}/coachlu').stream()}
+    prof = read_many(db, [f'profiles/{u}' for u in mem])
+    log(f'League has {len(teams)} teams and {len(mem)} member accounts.')
+    used = set()
+    rows = []
+    for uid, m in mem.items():
+        cid = m.get('cid') or ''
+        claim = (lu.get(uid) or {}).get('cid') or ''
+        t = cid or claim
+        used.add(t)
+        tm = teams.get(t) or {}
+        nm = m.get('name') or (prof.get(f'profiles/{uid}') or {}).get('name') or ''
+        when = dt.datetime.fromtimestamp(m['ts'] / 1000).strftime('%b %-d') if isinstance(m.get('ts'), (int, float)) and m['ts'] > 1e11 else '?'
+        how = 'team linked' if cid else ('team claimed, not yet linked' if claim else 'NO TEAM')
+        rows.append((0 if m.get('role') == 'commissioner' else 1, short(nm), m.get('role', 'coach'), tm.get('team') or '-', short(tm.get('name')) if tm else '-', how, when, uid[:4]))
+    for i, r in enumerate(sorted(rows), 1):
+        log(f'{i}. {r[1]} | {r[2]} | team: {r[3]} (coach on team list: {r[4]}) | {r[5]} | joined {r[6]} | account starts {r[7]}')
+    for c, tm in teams.items():
+        if c not in used:
+            log(f'Team with no member account: {tm.get("team")} (coach on team list: {short(tm.get("name"))})')
+    return True
+
+
 def verify(db, pl, legacy, league):
     got = read_many(db, list(pl))
     bad = []
@@ -395,7 +438,7 @@ def verify(db, pl, legacy, league):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--mode', required=True, choices=['practice', 'copy', 'catchup', 'rollback'])
+    ap.add_argument('--mode', required=True, choices=['practice', 'copy', 'catchup', 'rollback', 'members'])
     ap.add_argument('--league', default='b1g-hoops-2026')
     ap.add_argument('--fake', help='test: read and write this {path: data} JSON file instead of Firebase')
     ap.add_argument('--fake-out', help='test: save the fake database here afterwards')

@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'practice (writes nothing), copy, catchup (after the switch), rollback (after switching back)'
+        description: 'practice (writes nothing), copy, catchup (after the switch), rollback (after switching back), members (list accounts)'
         required: true
         default: practice
         type: choice
-        options: [practice, copy, catchup, rollback]
+        options: [practice, copy, catchup, rollback, members]
 
 concurrency:
   group: league-update   # never runs at the same time as the League update
