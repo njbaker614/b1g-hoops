@@ -926,7 +926,26 @@ const S={cfg:{name:'B1G Hoops Fantasy League',coaches:[],order:[]},draft:{picks:
    Every league owned record goes through LP(); the shared Big Ten feed through SP(). With LEAGUE_ID null (today) both
    return the same paths the site has always used. After the migration LEAGUE_ID names the league and LP() maps into
    leagues/{id}/..., while the shared feed lives in feed/. Players, profiles and contacts are shared and unchanged. */
-let LEAGUE_ID=(typeof window!=='undefined'&&window.B1G_LEAGUE)||null;
+/* The league is in the address (Dec 19), like Sleeper: #/leagues/<league id>/<page>, e.g. #/leagues/b1g-hoops-2026/matchup.
+   Website only (the hub copy ignores it). Old links such as #matchup still work and are rewritten to the league form. */
+const HASH_LEAGUE_RE=/^#\/leagues\/([a-z0-9][a-z0-9-]{1,60})(?:\/([^?]*))?/i;
+function hashLeague(){const m=(location.hash||'').match(HASH_LEAGUE_RE);return m?m[1].toLowerCase():null}
+let LEAGUE_ID=(typeof window!=='undefined'&&((window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey&&hashLeague())||window.B1G_LEAGUE))||null;
+if(typeof window!=='undefined'&&LEAGUE_ID)window.B1G_LEAGUE=LEAGUE_ID;
+/* The page part of the address (#matchup), whether or not the league is in it. */
+function VIEWH(){const h=location.hash||'';const m=h.match(HASH_LEAGUE_RE);if(m)return '#'+(m[2]||'home');return h&&h!=='#'?h:'#home'}
+function leagueHash(v){return '#/leagues/'+LEAGUE_ID+'/'+(String(v||'home').replace(/^#/,'')||'home')}
+/* Puts the league in the address; a different league in the address reloads the page into that league. */
+function normHash(){if(!LEAGUE_ID)return false;const h=location.hash||'';const m=h.match(HASH_LEAGUE_RE);
+  if(m&&m[1].toLowerCase()!==LEAGUE_ID){location.reload();return true}
+  if(!m){try{history.replaceState(history.state,'',location.pathname+location.search+leagueHash(h.slice(1)))}catch(e){}}
+  return false}
+function HV(v){return LEAGUE_ID?leagueHash(v):v}
+normHash();
+/* In page links (href="#standings") go straight to the league form, so clicking the page you are on does nothing, as before. */
+if(typeof document!=='undefined')document.addEventListener('click',e=>{if(!LEAGUE_ID||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  const a=e.target&&e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;const h=a.getAttribute('href')||'';if(h==='#'||h.startsWith('#/'))return;
+  e.preventDefault();const t=leagueHash(h.slice(1));if(location.hash!==t)location.hash=t},true);
 const LEAGUE_DOC={'league/config':'config/main','league/draft':'config/draft','league/links':'config/links','league/scoring':'config/scoring','secret/league':'secret/invite'};
 const FEED_DOC={'league/curstats':'feed/curstats','league/injuries':'feed/injuries','league/espn':'feed/espn','league/tips':'feed/tips'};
 function LP(p){if(!LEAGUE_ID)return p;return 'leagues/'+LEAGUE_ID+'/'+(LEAGUE_DOC[p]||p)}
@@ -1193,7 +1212,7 @@ const NAV=[
  ['Settings',[['profile','My Profile'],['commissioner','League Setup'],['scoring','Scoring Settings']]],
 ];
 function renderNav(){
-  const cur0=(location.hash||'#home').slice(1);const cur={'game-log':'player-pool','team-log':'team-pool'}[cur0]||cur0; // logs open from the pools, so the pool stays highlighted
+  const cur0=VIEWH().slice(1);const cur={'game-log':'player-pool','team-log':'team-pool'}[cur0]||cur0; // logs open from the pools, so the pool stays highlighted
   document.getElementById('nav').innerHTML=NAV.map(([g,items])=>`<div class="navgrp">${g?`<span class="lbl">${g}</span>`:''}${items.filter(([h])=>!['logo-approvals','commissioner','scoring'].includes(h)||S.admin).map(([h,l])=>`<a href="#${h}"${cur===h?' aria-current="page"':''}>${l}${h==='logo-approvals'&&logoWaiting()?`<span class="navct" aria-label="${logoWaiting()} waiting">${logoWaiting()}</span>`:''}</a>`).join('')}</div>`).join('');
 }
 function dataNote(){
@@ -2002,7 +2021,7 @@ function coachAccountsPanel(){const cs=S.cfg.coaches;if(!cs.length)return '';con
   <div class="row" style="gap:8px;margin:0 0 10px"><select id="prevSel">${cs.map(c=>`<option value="${c.id}">${esc(c.team||c.name)} · ${esc(c.name)}</option>`).join('')}</select><button class="ghost" data-act="previewGo">Preview as coach</button></div>
   <div class="tw"><table><thead><tr><th>Team</th><th>Coach</th><th>Signed in account</th><th></th></tr></thead><tbody>${cs.map(c=>{const u=S.links[c.id];return `<tr><td>${esc(c.team||'')}</td><td>${esc(c.name)}</td><td>${u?nm(u):'<span class="muted">Not linked</span>'}</td><td>${u?`<button class="ghost" data-act="claimUnlink" data-c="${c.id}">Unlink</button>`:''}</td></tr>`}).join('')}</tbody></table></div></div>`}
 const SITE_URL='https://njbaker614.github.io/b1g-hoops/';const ON_SITE=/github\.io$/i.test(location.hostname);
-function inviteLink(){return S.joinCode?SITE_URL+'?invite='+encodeURIComponent(S.joinCode):SITE_URL}
+function inviteLink(){const h=LEAGUE_ID?leagueHash('home'):'';return (S.joinCode?SITE_URL+'?invite='+encodeURIComponent(S.joinCode):SITE_URL)+h}
 function inviteMsg(){const size=leagueSize()||EXPECTED||8;const open=Math.max(0,size-S.cfg.coaches.length);const dw=draftWhen();
   return `You're invited to ${S.cfg.name||'our league'}, our Big Ten men's basketball fantasy league! ${open} of ${size} spots are open, first come first served.\n\n`+
   `1. Tap this link: ${inviteLink()}\n2. Sign in with Google, or tap Use email instead to sign in with any email\n3. Type your team name and tap Join the league\n\n`+
@@ -2096,22 +2115,22 @@ function seasonPanel(){
 }
 const VIEWS={'profile':vProfile,'scoring':vScoring,'game-log':vGameLog,'team-log':vTeamLog,'home':vHome,'draft-board':vDraftBoard,'player-pool':vPlayerPool,'team-pool':vTeamPool,'matchup':vMatchupPage,'matchups':vMatchups,'rounds':vRounds,'bracket':vBracket,'rosters':vRosters,'roster-changes':vChanges,'round-results':vResults,'standings':vStandings,'commissioner':vCommish};
 function previewBar(){const c=coachById(S.preview);return `<div class="notice" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:var(--accent)"><span><strong>Previewing as ${esc(c?.team||'')} · ${esc(c?.name||'')}.</strong> This is what that coach sees. Changes you make here are not saved.</span><button data-act="previewExit">Exit preview</button></div>`}
-function startPreview(cid){S.preview=cid;S.prevArr=null;S.admin=false;S.lineupSel=null;S.rosterView=cid;S.slp=null;const w=document.getElementById('who');if(w)w.textContent='Previewing as coach';location.hash='#rosters';render()}
-function endPreview(){S.preview=null;S.prevArr=null;S.admin=S.realAdmin;S.lineupSel=null;const w=document.getElementById('who');if(w)w.textContent=S.admin?'Commissioner view':'';location.hash='#commissioner';render()}
+function startPreview(cid){S.preview=cid;S.prevArr=null;S.admin=false;S.lineupSel=null;S.rosterView=cid;S.slp=null;const w=document.getElementById('who');if(w)w.textContent='Previewing as coach';location.hash=HV('#rosters');render()}
+function endPreview(){S.preview=null;S.prevArr=null;S.admin=S.realAdmin;S.lineupSel=null;const w=document.getElementById('who');if(w)w.textContent=S.admin?'Commissioner view':'';location.hash=HV('#commissioner');render()}
 function render(){
   try{ensureLogoSubs()}catch(e){}try{ensureContactSubs()}catch(e){}
-  const key=(location.hash||'#home').slice(1);const fn=VIEWS[key]||vHome;
+  const key=VIEWH().slice(1);const fn=VIEWS[key]||vHome;
   const act=document.activeElement;const aid=act&&act.id;const sel=act&&act.selectionStart;
   document.getElementById('view').innerHTML=(S.preview?previewBar():'')+(['home','rosters'].includes(key)?scBannerHTML():'')+fn();
   document.getElementById('lgName').textContent=S.cfg.name;
   renderNav();
   if(aid){const el=document.getElementById(aid);if(el){el.focus();try{if(sel!=null)el.setSelectionRange(sel,sel)}catch(e){}}}
 }
-window.addEventListener('hashchange',()=>{S.confirm=null;if(location.hash!=='#game-log')S.glFrom=null;if(location.hash!=='#team-log')S.tlFrom=null;render();window.scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{if(normHash())return;S.confirm=null;if(VIEWH()!=='#game-log')S.glFrom=null;if(VIEWH()!=='#team-log')S.tlFrom=null;render();window.scrollTo(0,0)});
 
 /* ===================== Actions ===================== */
 const V=document.getElementById('view');
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&location.hash==='#game-log')document.querySelector('[data-act=glBack]')?.click();if(e.key==='Escape'&&location.hash==='#team-log')document.querySelector('[data-act=tlBack]')?.click()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&VIEWH()==='#game-log')document.querySelector('[data-act=glBack]')?.click();if(e.key==='Escape'&&VIEWH()==='#team-log')document.querySelector('[data-act=tlBack]')?.click()});
 function uid(){return 'c'+Math.random().toString(36).slice(2,8)}
 async function saveCfg(patch,msg){const next={...S.cfg,coaches:RAWCOACHES,...patch};await write(()=>db.doc(LP('league/config')).set(next),msg)}
 let USER=null;async function loadNames(){if(!USER)return;const ids=[...new Set([...Object.values(S.links),...Object.keys(S.coachlu),S.me])].filter(x=>x&&!(x in S.names));if(!ids.length)return;try{const ps=await USER.profiles(ids);for(const id of ids)S.names[id]=ps?.[id]?.name||'';refreshNames();render()}catch(e){}}
@@ -2121,10 +2140,10 @@ async function saveMyLineup(cid,r){const prev=S.coachlu[S.me]||{};const ts=Date.
 V.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b||b.tagName==='SELECT')return;const a=b.dataset.act;
   if(a==='muOpen'){S.slp.muOpen={...(S.slp.muOpen||{}),[b.dataset.k]:!(S.slp.muOpen||{})[b.dataset.k]};render();return}
-  if(a==='glog'){S.glAll=false;S.glP=b.dataset.p;S.glFrom=b.dataset.from||null;if(location.hash==='#game-log')render();return}
-  if(a==='tlog'){S.tlAll=false;S.tlK=b.dataset.t;S.tlFrom=b.dataset.from||null;if(location.hash==='#team-log')render();return}
-  if(a==='tlBack'){const f=S.tlFrom||'team-pool';S.tlFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash='#'+f;return}
-  if(a==='logoEdit'){const c=b.dataset.c;S.logoEd=c;S.logoDraft=null;S.logoErr='';if(b.dataset.go){S.rosterView=c;S.rvAuto=null;S.slp=null;location.hash='#rosters'}render();return}
+  if(a==='glog'){S.glAll=false;S.glP=b.dataset.p;S.glFrom=b.dataset.from||null;if(VIEWH()==='#game-log')render();return}
+  if(a==='tlog'){S.tlAll=false;S.tlK=b.dataset.t;S.tlFrom=b.dataset.from||null;if(VIEWH()==='#team-log')render();return}
+  if(a==='tlBack'){const f=S.tlFrom||'team-pool';S.tlFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash=HV('#'+f);return}
+  if(a==='logoEdit'){const c=b.dataset.c;S.logoEd=c;S.logoDraft=null;S.logoErr='';if(b.dataset.go){S.rosterView=c;S.rvAuto=null;S.slp=null;location.hash=HV('#rosters')}render();return}
   if(a==='logoClose'){S.logoEd=null;S.logoDraft=null;S.logoErr='';render();return}
   if(a==='logoSave'){const c=S.logoEd,d=S.logoDraft;if(!c||!d)return;try{await db.doc(LP('logos/'+c)).set({url:d,by:S.me||'',at:Date.now()},{merge:true});logoLogAdd(c,'upload');if((S.logoPend||{})[c])db.doc(LP('logopending/'+c)).delete().catch(()=>{});S.logos={...(S.logos||{}),[c]:{...((S.logos||{})[c]||{}),url:d}};S.logoEd=null;S.logoDraft=null;toast('Logo saved. It now shows for the whole league.')}catch(e){console.error(e);S.logoErr='Could not save the logo. '+(String(e).includes('ermission')?'Uploads may be locked for this team, or the commissioner needs to paste the updated Firestore rules.':'Check your connection and try again.')}render();return}
   if(a==='logoWithdraw'){const c=S.logoEd||myCid();try{await db.doc(LP('logopending/'+c)).delete();logoLogAdd(c,'withdraw');toast('Pending logo withdrawn.')}catch(e){toast('Could not withdraw it. Try again.')}render();return}
@@ -2162,7 +2181,7 @@ V.addEventListener('click',async e=>{
     catch(e){console.error(e);toast(String(e).includes('ermission')?'Your name was saved, but the email needs the updated Firestore rules (ask the commissioner).':'Could not save your profile. Check your connection and try again.')}render();return}
   if(a==='glAll'){S.glAll=!S.glAll;render();return}
   if(a==='tlAll'){S.tlAll=!S.tlAll;render();return}
-  if(a==='glBack'){const f=S.glFrom||'player-pool';S.glFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash='#'+f;return}
+  if(a==='glBack'){const f=S.glFrom||'player-pool';S.glFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}location.hash=HV('#'+f);return}
   if(a==='joinLeague'){if(!db||!S.me)return;if((S.draft.picks||[]).length){toast('The draft has started, so new coaches cannot join.');return}const t=document.getElementById('joinTeam').value.trim().slice(0,40),n=document.getElementById('joinName').value.trim().slice(0,40);if(!t){toast('Give your team a name.');return}
     const size=leagueSize()||EXPECTED;if(size&&S.cfg.coaches.length>=size){toast('The league is full.');render();return}const prev=S.coachlu[S.me]||{};const doc={...prev,join:true,cid:'j_'+S.me,name:n,team:t,claimedAt:Date.now(),hist:[]};S.coachlu={...S.coachlu,[S.me]:doc};refreshNames();S.rosterView=doc.cid;render();await write(()=>db.doc(LP('coachlu/'+S.me)).set(doc),`Welcome, ${t} joined the league`);return}
   if(a==='invCopyLink'||a==='invCopyMsg'){const t=a==='invCopyLink'?inviteLink():inviteMsg();
@@ -2418,7 +2437,7 @@ setInterval(()=>{const el=document.getElementById('pickClock');if(!el)return;con
   db.collection(LP('rosters')).onSnapshot(q=>{const m={};q.docs.forEach(x=>{const v=x.data();m[x.id]={starters:[...(v.starters||[])],reserves:[...(v.reserves||[])],off:v.off||'',def:v.def||'',ts:v.ts||0}});S.rosters=m;done('rosters',q);render()},err('rosters'));
   db.collection(LP('rounds')).onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=structuredClone(x.data()));S.rounds=m;
     for(const k in m){const n=+k.slice(1);if(!S.dirty||n!==S.resRound)S.work[n]=structuredClone(m[k])}
-    done('rounds',q);if(!(S.dirty&&location.hash==='#round-results'))render()},err('rounds'));
+    done('rounds',q);if(!(S.dirty&&VIEWH()==='#round-results'))render()},err('rounds'));
   db.collection(LP('changes')).orderBy('ts','desc').limit(300).onSnapshot(q=>{S.changes=q.docs.map(x=>({...x.data(),_id:x.id}));done('changes',q);render()},err('changes'));
   db.doc(SP('league/curstats')).onSnapshot(s=>{if(s.exists){const v=s.data();if(v.players&&Object.keys(v.players).length){CUR={...v.players};CUR_ASOF=v.asOf||CUR_ASOF}if(v.teams&&Object.keys(v.teams).length){CURT=relin(v.teams);blendTeams()}render()}},()=>{});
   db.doc(SP('league/injuries')).onSnapshot(s=>{const v=s.exists?s.data():{};S.inj=structuredClone(v.players||{});S.injAsOf=v.asOf||null;render()},()=>{});
