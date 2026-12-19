@@ -10,6 +10,9 @@ Run from GitHub: Actions, "Copy league", Run workflow, pick a mode. Modes:
   rollback  after switching back: copies records that changed in the new place after the copy back to the
             original places, only where the original has not changed since. Reports conflicts.
   members   lists the copied member accounts (short names only, since the Actions log is public). Writes nothing.
+  tidy      in the NEW location only (Dec 19, asked by Nick): removes empty rosters that belong to no current team,
+            and the member record of one account (--member, the first letters of its account id) if it has no team.
+            The originals are not touched.
 Nothing is ever deleted. The originals stay where they are as the backup.
 
 The report lists record paths, counts and field names only, never values (the Actions log is public).
@@ -27,6 +30,7 @@ SHARED_COLS = ['players', 'profiles', 'contacts', 'meta']        # shared, stay 
 NEW_COLS = ['leagues', 'feed', 'site']                           # the new layout itself
 ADDED = ('role', 'cid')                                          # fields the copy adds to member records
 LOG = []
+MEMBER = ''
 
 
 def log(*a):
@@ -90,6 +94,10 @@ class Fake:
             n = self.path.count('/') + 2
             ids = sorted({p.split('/')[n - 1] for p in self.db.docs if p.startswith(self.path + '/') and p.count('/') + 1 > n})
             return [Fake.Ref(self.db, f'{self.path}/{i}') for i in ids]
+
+        def delete(self):
+            self.db.docs.pop(self.path, None)
+            self.db.writes += 1
 
         def set(self, data, merge=False):
             self.db.docs[self.path] = {**(self.db.docs.get(self.path) or {}), **data} if merge else json.loads(json.dumps(data))
@@ -241,6 +249,8 @@ def run(db, mode, league):
     rec_path = f'leagues/{league}/_migration/copy'
     if mode == 'members':
         return members_report(db, league)
+    if mode == 'tidy':
+        return tidy(db, league, MEMBER)
     legacy, unknown = read_legacy(db)
     log(f'Mode: {mode}. League id: {league}. Original records read: {len(legacy)}.')
     for c, n in unknown.items():
@@ -425,6 +435,45 @@ def members_report(db, league):
     return True
 
 
+def tidy(db, league, member):
+    base = f'leagues/{league}'
+    cfg = db.document(f'{base}/config/main').get().to_dict() or {}
+    cur = {c.get('id') for c in (cfg.get('coaches') or []) if isinstance(c, dict)}
+    links = ((db.document(f'{base}/config/links').get().to_dict() or {}).get('map')) or {}
+    cur |= set(links)
+    lu = {d.id: d.to_dict() for d in db.collection(f'{base}/coachlu').stream()}
+    cur |= {'j_' + u for u, d in lu.items() if d and d.get('join') and d.get('cid') == 'j_' + u}
+    ros = {d.id: d.to_dict() for d in db.collection(f'{base}/rosters').stream()}
+    gone = [r for r, d in ros.items() if r not in cur and not (d.get('starters') or d.get('reserves') or d.get('off') or d.get('def'))]
+    keep_nonempty = [r for r in ros if r not in cur and r not in gone]
+    log(f'Current teams: {len(cur)}. Rosters: {len(ros)}. Empty leftovers to remove: {len(gone)}.')
+    for r in keep_nonempty:
+        log(f'  NOTE: {r[:10]} is not a current team but has players, so it is kept.')
+    mem = {d.id: d.to_dict() for d in db.collection(f'{base}/members').stream()}
+    rm = []
+    if member:
+        hits = [u for u in mem if u.startswith(member)]
+        if len(hits) != 1:
+            log(f'STOPPED: account "{member}" matches {len(hits)} members (needs exactly 1). Nothing removed.')
+            return False
+        u = hits[0]
+        m = mem[u]
+        has_team = ('j_' + u) in cur or u in links.values() or m.get('cid')
+        if m.get('role') != 'coach' or has_team:
+            log(f'STOPPED: account {u[:4]} is a {m.get("role")} or has a team; not removing it. Nothing removed.')
+            return False
+        rm.append(u)
+    for r in gone:
+        db.document(f'{base}/rosters/{r}').delete()
+        log(f'  removed empty roster {r}')
+    for u in rm:
+        db.document(f'{base}/members/{u}').delete()
+        log(f'  removed member {short(mem[u].get("name"))} (account starts {u[:4]})')
+    left = len(list(db.collection(f'{base}/rosters').stream())), len(list(db.collection(f'{base}/members').stream()))
+    log(f'Now in the new location: {left[0]} rosters, {left[1]} members. Originals unchanged.')
+    return True
+
+
 def verify(db, pl, legacy, league):
     got = read_many(db, list(pl))
     bad = []
@@ -453,11 +502,14 @@ def verify(db, pl, legacy, league):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--mode', required=True, choices=['practice', 'copy', 'catchup', 'rollback', 'members'])
+    ap.add_argument('--mode', required=True, choices=['practice', 'copy', 'catchup', 'rollback', 'members', 'tidy'])
     ap.add_argument('--league', default='b1g-hoops-2026')
     ap.add_argument('--fake', help='test: read and write this {path: data} JSON file instead of Firebase')
     ap.add_argument('--fake-out', help='test: save the fake database here afterwards')
+    ap.add_argument('--member', default='', help='tidy: first letters of the account id of a member to remove')
     a = ap.parse_args()
+    global MEMBER
+    MEMBER = a.member.strip()
     db = client(a.fake)
     ok = run(db, a.mode, a.league)
     if a.fake and a.fake_out:
