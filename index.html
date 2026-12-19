@@ -1644,7 +1644,10 @@ function scBannerHTML(){const b=SCORING.banner;if(!b||!b.text||Date.now()-(b.at|
 const canProfile=()=>!!S.me&&(ON_SITE||S.admin);
 const CSUB={admin:false,own:null};
 function ensureContactSubs(){if(typeof db==='undefined'||!db||!S.me)return;
-  if(S.admin&&!CSUB.admin){CSUB.admin=true;db.collection('contacts').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=x.data());S.contacts=m;S.contactsOK=true;render()},()=>{S.contactsOK=false;render()});return}
+  if(S.admin&&!CSUB.admin){CSUB.admin=true;db.collection('contacts').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=x.data());S.contacts=m;S.contactsOK=true;render()},()=>{S.contactsOK=false;render()});
+    /* Fallback emails (Dec 19): the email each member signed in with when joining, from the league's member list (commissioner only). */
+    try{db.collection(LP('members')).onSnapshot(q=>{const m={};q.docs.forEach(x=>{const e=(x.data()||{}).email;if(e)m[x.id]=e});S.memEmails=m;render()},()=>{})}catch(e){}
+    return}
   if(!S.admin&&CSUB.own!==S.me){CSUB.own=S.me;db.doc('contacts/'+S.me).onSnapshot(s=>{S.contacts={...(S.contacts||{}),[S.me]:s.exists?s.data():null};S.contactsOK=true;render()},()=>{S.contactsOK=false;render()})}}
 function profForm(){if(S.pf)return S.pf;const cid=myCid();const c=cid?coachById(cid):null;const d=(S.coachlu||{})[S.me]||{};
   const full=(d.name||c?.name||(S.names||{})[S.me]||'').trim();const parts=full.split(/\s+/);
@@ -1666,7 +1669,9 @@ function vProfile(){
     <p class="tiny muted" style="margin:8px 0 0">The league sees you as ${esc(((f.first||'').trim()+' '+(f.last||'').trim()).trim()||'(no name)')}${cid?` of ${esc(f.team.trim()||'(no team name)')}`:''}; standings and the bracket shorten it to ${esc(((f.first||'').trim()+' '+((f.last||'').trim()[0]||'').toUpperCase()).trim())}.</p></div>
     ${logo}</div>`}
 function contactsPanel(){if(!S.admin)return '';const cs=S.cfg.coaches||[];const em=uid=>((S.contacts||{})[uid]||{}).email||'';
-  return `<div class="panel"><h3>Coach contacts</h3>${S.contactsOK===false?'<p class="small">Paste the updated Firestore rules to see coach emails.</p>':`<div class="tw"><table><thead><tr><th>Team</th><th>Coach</th><th>Email</th></tr></thead><tbody>${cs.map(c=>{const u=(S.links||{})[c.id];return `<tr><td>${esc(c.team||'')}</td><td>${esc(c.name||'')}</td><td>${u&&em(u)?`<a href="mailto:${esc(em(u))}">${esc(em(u))}</a>`:'<span class="muted small">Not set</span>'}</td></tr>`}).join('')}</tbody></table></div><p class="tiny muted">Coaches add their email on My Profile under Settings.</p>`}</div>`}
+  const signIn=uid=>(S.memEmails||{})[uid]||(uid===S.me?S.authEmail||'':'');
+  const cell=uid=>{if(!uid)return '<span class="muted small">Not set</span>';const e=em(uid);if(e)return `<a href="mailto:${esc(e)}">${esc(e)}</a>`;const f=signIn(uid);return f?`<a href="mailto:${esc(f)}">${esc(f)}</a> <span class="tiny muted">(sign in email)</span>`:'<span class="muted small">Not set</span>'};
+  return `<div class="panel"><h3>Coach contacts</h3>${S.contactsOK===false?'<p class="small">Paste the updated Firestore rules to see coach emails.</p>':`<div class="tw"><table><thead><tr><th>Team</th><th>Coach</th><th>Email</th></tr></thead><tbody>${cs.map(c=>{const u=(S.links||{})[c.id];return `<tr><td>${esc(c.team||'')}</td><td>${esc(c.name||'')}</td><td>${cell(u)}</td></tr>`}).join('')}</tbody></table></div><p class="tiny muted">An email a coach saves on My Profile (under Settings) is shown first; otherwise the email the coach signed in with when joining, marked sign in email.</p>`}</div>`}
 function vPlayerPool(){
   const own=ownerMap();const f=S.poolF;const q=f.q.toLowerCase();const di=draftInfo();const done=draftDone();
   const st=f.st??(done?'avail':'');
