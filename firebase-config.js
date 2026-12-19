@@ -7,3 +7,7 @@ window.FIREBASE_CONFIG = {
   messagingSenderId: "379797329009",
   appId: "1:379797329009:web:460d3cda3e43c38452f7d0"
 };
+
+/* Multiple leagues (switched Dec 2026): the league this site shows. Its records live in leagues/<id>/ in the database.
+   Remove this line to go back to the original layout (see sync/migrate.py rollback). */
+window.B1G_LEAGUE = 'b1g-hoops-2026';

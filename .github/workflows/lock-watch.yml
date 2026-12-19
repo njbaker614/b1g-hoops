@@ -40,4 +40,5 @@ jobs:
       - name: Wait for the next tip and lock the round
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          B1G_LEAGUE: b1g-hoops-2026   # multiple leagues layout (remove to go back)
         run: python sync/sync.py --lock-watch 80
