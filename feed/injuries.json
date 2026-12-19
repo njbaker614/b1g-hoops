@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 18, 2026",
- "updatedAt": "2026-12-18T11:38:07Z",
+ "asOf": "Dec 19, 2026",
+ "updatedAt": "2026-12-19T11:37:53Z",
  "players": {
   "eric-reibe-usc": {
    "s": "O",
@@ -80,12 +80,6 @@
    "src": "Sports Illustrated (Illini), Field Level Media",
    "ts": 1797334636602
   },
-  "trevan-leonhardt-neb": {
-   "s": "D",
-   "note": "Missed the Dec 12 game after playing 22 minutes Dec 8 vs Penn State; no reason reported.",
-   "src": "Box scores",
-   "ts": 1797334636602
-  },
   "oscar-goodman-mich": {
    "s": "D",
    "note": "Ankle injury, missed the Dec 12 game vs Northwestern; listed questionable with no return date.",
@@ -145,6 +139,18 @@
    "note": "Undisclosed injury, ruled out since late November with no return timeline; has not played this season.",
    "src": "Covers, box scores",
    "ts": 1797593887283
+  },
+  "andrew-mckeever-iowa": {
+   "s": "D",
+   "note": "Missed the Dec 17 game after playing Dec 13; has dealt with a back injury this season, no update reported.",
+   "src": "Box scores, Roundtable (Iowa)",
+   "ts": 1797680273858
+  },
+  "trey-thompson-iowa": {
+   "s": "D",
+   "note": "Missed the Dec 17 game after playing Dec 13; no reason reported.",
+   "src": "Box scores",
+   "ts": 1797680273858
   }
  }
 }
