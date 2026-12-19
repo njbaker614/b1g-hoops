@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>B1G Hoops Fantasy League</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+/* League addresses such as /b1g-hoops/1/home are not files, so GitHub Pages serves this page. Hand the address to
+   the site (/b1g-hoops/?r=1/home), which puts it back in the address bar. */
+(function () {
+  var base = '/b1g-hoops/', p = location.pathname;
+  if (p.indexOf(base) === 0 && p.length > base.length) {
+    var q = location.search ? '&' + location.search.slice(1) : '';
+    location.replace(base + '?r=' + encodeURIComponent(p.slice(base.length)) + q + location.hash);
+  }
+})();
+</script></head>
+<body style="font:16px system-ui,sans-serif;padding:24px">Page not found. <a href="/b1g-hoops/">Go to the league</a></body></html>
