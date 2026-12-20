@@ -10,6 +10,9 @@ Run from GitHub: Actions, "Copy league", Run workflow, pick a mode. Modes:
   rollback  after switching back: copies records that changed in the new place after the copy back to the
             original places, only where the original has not changed since. Reports conflicts.
   members   lists the copied member accounts (short names only, since the Actions log is public). Writes nothing.
+  backfill  Stage 3 (Dec 20): fills in each member's team on the member record, each member's My Leagues record
+            (users/<uid>), the league's number on the league record, and the next league number in site/settings.
+            Only adds missing values; never changes roles or deletes.
   tidy      in the NEW location only (Dec 19, asked by Nick): removes empty rosters that belong to no current team,
             and the member record of one account (--member, the first letters of its account id) if it has no team.
             The originals are not touched.
@@ -251,6 +254,8 @@ def run(db, mode, league):
         return members_report(db, league)
     if mode == 'tidy':
         return tidy(db, league, MEMBER)
+    if mode == 'backfill':
+        return backfill(db, league, '1')
     legacy, unknown = read_legacy(db)
     log(f'Mode: {mode}. League id: {league}. Original records read: {len(legacy)}.')
     for c, n in unknown.items():
@@ -474,6 +479,37 @@ def tidy(db, league, member):
     return True
 
 
+def backfill(db, league, num):
+    base = f'leagues/{league}'
+    lu = {d.id: d.to_dict() for d in db.collection(f'{base}/coachlu').stream()}
+    links = ((db.document(f'{base}/config/links').get().to_dict() or {}).get('map')) or {}
+    by_uid = {u: c for c, u in links.items()}
+    mem = {d.id: d.to_dict() for d in db.collection(f'{base}/members').stream()}
+    users = read_many(db, [f'users/{u}' for u in mem])
+    now = int(dt.datetime.now().timestamp() * 1000)
+    todo = []
+    for u, m in mem.items():
+        cid = by_uid.get(u) or ((lu.get(u) or {}).get('cid') if ((lu.get(u) or {}).get('join') and (lu.get(u) or {}).get('cid') == 'j_' + u) else '')
+        if cid and not m.get('cid'):
+            todo.append((f'{base}/members/{u}', {**m, 'cid': cid}, f'team on member record of {short(m.get("name"))}'))
+        ud = users.get(f'users/{u}') or {}
+        if league not in (ud.get('leagues') or {}):
+            todo.append((f'users/{u}', {**ud, 'leagues': {**(ud.get('leagues') or {}), league: {'num': num, 'at': m.get('ts') or now}}},
+                         f'My Leagues record of {short(m.get("name"))}'))
+    lg = db.document(base).get().to_dict() or {}
+    if str(lg.get('number', '')) != num:
+        todo.append((base, {**lg, 'number': num}, f'league number {num} on the league record'))
+    st = db.document('site/settings').get().to_dict() or {}
+    nxt = max(int(st.get('nextLeague') or 0), int(num) + 1)
+    if st.get('nextLeague') != nxt:
+        todo.append(('site/settings', {**st, 'nextLeague': nxt}, f'next league number {nxt} in site settings'))
+    write_many(db, [(p, d) for p, d, _ in todo])
+    for _, _, what in todo:
+        log(f'  filled in: {what}')
+    log(f'Backfill: {len(todo)} records updated ({len(mem)} members checked).')
+    return True
+
+
 def verify(db, pl, legacy, league):
     got = read_many(db, list(pl))
     bad = []
@@ -502,7 +538,7 @@ def verify(db, pl, legacy, league):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--mode', required=True, choices=['practice', 'copy', 'catchup', 'rollback', 'members', 'tidy'])
+    ap.add_argument('--mode', required=True, choices=['practice', 'copy', 'catchup', 'rollback', 'members', 'tidy', 'backfill'])
     ap.add_argument('--league', default='b1g-hoops-2026')
     ap.add_argument('--fake', help='test: read and write this {path: data} JSON file instead of Firebase')
     ap.add_argument('--fake-out', help='test: save the fake database here afterwards')

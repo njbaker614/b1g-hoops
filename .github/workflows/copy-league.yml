@@ -10,7 +10,7 @@ on:
         required: true
         default: practice
         type: choice
-        options: [practice, copy, catchup, rollback, members, tidy]
+        options: [practice, copy, catchup, rollback, members, tidy, backfill]
       member:
         description: 'tidy only: first letters of the account id of a member to remove'
         required: false
