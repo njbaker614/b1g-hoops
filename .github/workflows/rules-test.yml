@@ -26,9 +26,6 @@ jobs:
       - name: Install
         working-directory: tests/rules
         run: npm install --no-audit --no-fund
-      - name: Rules in use now (original and new layouts)
+      - name: Rules (league layout, original layout as read only backup)
         working-directory: tests/rules
         run: npx firebase emulators:exec --only firestore --project demo-b1g "node test.mjs ../../firestore.rules"
-      - name: Cleanup rules (for a week after the switch)
-        working-directory: tests/rules
-        run: npx firebase emulators:exec --only firestore --project demo-b1g "node test.mjs ../../firestore.cleanup.rules"

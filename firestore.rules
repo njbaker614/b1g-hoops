@@ -4,94 +4,16 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     // Email and password accounts must verify their email before joining (Google accounts always are).
     function verified() { return signedIn() && request.auth.token.email_verified == true; }
-    function adminDoc() { return /databases/$(database)/documents/meta/admins; }
-    function isAdmin() { return signedIn() && exists(adminDoc()) && request.auth.uid in get(adminDoc()).data.uids; }
-    function secretDoc() { return /databases/$(database)/documents/secret/league; }
-    function isMember() { return signedIn() && (isAdmin() || exists(/databases/$(database)/documents/members/$(request.auth.uid))); }
 
-    // League data: only league members (people who entered the league password) can read; only the commissioner can write.
-    // The password and the member list are handled separately below.
-    // (The new multiple leagues layout, leagues/, feed/ and site/, has its own rules at the bottom.)
+    // The original single league layout (league/, rounds/, rosters/, members/, secret/, meta/, ...) is kept as
+    // the backup after the move to leagues/. Read only, and only for the Site Owner. Nothing writes to it.
     match /{col}/{document=**} {
-      allow read: if col != 'secret' && col != 'members' && col != 'meta'
-                  && col != 'logopending' && col != 'logoreports' && col != 'logolog' && col != 'contacts'
-                  && !(col in ['leagues', 'feed', 'site']) && isMember();
-      allow write: if col != 'secret' && col != 'members' && col != 'meta'
-                   && !(col in ['leagues', 'feed', 'site']) && isAdmin();
-    }
-    // Who the commissioner is. Anyone signed in can see it; the first person to claim it creates it.
-    match /meta/admins {
-      allow read: if signedIn();
-      allow create: if signedIn() && !exists(adminDoc()) && request.resource.data.uids == [request.auth.uid];
-      allow update, delete: if isAdmin();
-    }
-    // The league password. Only the commissioner can see or change it.
-    match /secret/{d} {
-      allow read, write: if isAdmin();
-    }
-    // League members. A person can add himself only by sending the correct password.
-    match /members/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow create: if signedIn() && request.auth.uid == uid && verified() && exists(secretDoc())
-                    && request.resource.data.code == get(secretDoc()).data.code;
-      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
-    }
-    // Each member keeps his own display name.
-    match /profiles/{uid} {
-      allow write: if isMember() && request.auth.uid == uid;
-    }
-    // A coach adds and drops on his own roster (a joined coach's team id is "j_" + his account; the
-    // commissioner's own team is linked in league/links). Every move is logged in changes by the coach who made it.
-    function isLinked(cid) { return exists(/databases/$(database)/documents/league/links)
-                               && get(/databases/$(database)/documents/league/links).data.map.get(cid, '') == request.auth.uid; }
-    function ownsTeam(cid) { return cid == 'j_' + request.auth.uid || isLinked(cid); }
-    match /rosters/{cid} {
-      allow write: if isMember() && ownsTeam(cid);
-    }
-    match /changes/{id} {
-      allow create: if isMember() && request.resource.data.by == request.auth.uid && ownsTeam(request.resource.data.coach);
-    }
-    // Each member saves only his own lineup moves and team join.
-    match /coachlu/{uid} {
-      allow write: if isMember() && request.auth.uid == uid;
-    }
-    // Team logos. logos/{team}: the logo every member sees. A coach saves or clears his own team's logo directly
-    // (no approval since Dec 17), unless the commissioner locked uploads; only the commissioner sets the lock.
-    function logoLocked(cid) { return exists(/databases/$(database)/documents/logos/$(cid))
-                                && get(/databases/$(database)/documents/logos/$(cid)).data.get('locked', false) == true; }
-    match /logos/{cid} {
-      allow create, update: if isMember() && ownsTeam(cid)
-                            && !(resource != null && resource.data.get('locked', false) == true)
-                            && request.resource.data.get('locked', false) == false
-                            && request.resource.data.get('url', '') is string
-                            && request.resource.data.get('url', '').size() < 700000;
-    }
-    // A coach's upload waiting for approval (or a rejection with its reason): only that coach and the commissioner see it.
-    match /logopending/{cid} {
-      allow read: if isAdmin() || (isMember() && ownsTeam(cid));
-      allow create, update: if isMember() && ownsTeam(cid) && !logoLocked(cid)
-                            && request.resource.data.status == 'pending' && request.resource.data.by == request.auth.uid
-                            && request.resource.data.url is string && request.resource.data.url.size() < 700000;
-      allow delete: if isMember() && ownsTeam(cid);
-    }
-    // Any member can report a logo; only the commissioner reads reports.
-    match /logoreports/{id} {
-      allow read: if isAdmin();
-      allow create: if isMember() && request.resource.data.by == request.auth.uid;
-    }
-    // Private contact info (new Dec 17): each person's email, seen only by that person and the commissioner.
-    match /contacts/{uid} {
-      allow read, write: if isAdmin() || (isMember() && request.auth.uid == uid);
-    }
-    // History of uploads, approvals, rejections and removals: written by whoever acts, read by the commissioner.
-    match /logolog/{id} {
-      allow read: if isAdmin();
-      allow create: if isMember() && request.resource.data.by == request.auth.uid;
+      allow read: if !(col in ['leagues', 'feed', 'site', 'players', 'profiles', 'contacts']) && isOwner();
     }
 
     // =====================================================================================================
-    // Multiple leagues layout (Dec 2026). Everything above is the original single league layout, kept so
-    // the site works until the switch and as the backup afterwards.
+    // Multiple leagues layout (Dec 2026, in use since Dec 19). The rule above keeps the original single league
+    // layout as a read only backup for the Site Owner.
     //   site/settings            Site Owner accounts (owners) and site options
     //   feed/{doc}               the shared Big Ten feed (current stats, injuries, ESPN ids, tip times)
     //   players, profiles, contacts   shared (same places as before)
@@ -102,8 +24,12 @@ service cloud.firestore {
     function isOwner() { return signedIn() && exists(siteDoc()) && request.auth.uid in get(siteDoc()).data.owners; }
     function memDoc(L) { return /databases/$(database)/documents/leagues/$(L)/members/$(request.auth.uid); }
     function inLeague(L) { return signedIn() && (isOwner() || exists(memDoc(L))); }
-    function commish(L) { return signedIn() && (isOwner()
-                           || (exists(memDoc(L)) && get(memDoc(L)).data.get('role', 'coach') == 'commissioner')); }
+    // Roles (Dec 20): one commissioner per league, any number of co commissioners ('cocommish'), and coaches.
+    // Commissioners and co commissioners run the league; only the commissioner (or the Site Owner) changes roles.
+    function myRoleIs(L, roles) { return exists(memDoc(L)) && get(memDoc(L)).data.get('role', 'coach') in roles; }
+    function commish(L) { return signedIn() && (isOwner() || myRoleIs(L, ['commissioner', 'cocommish'])); }
+    function headCommish(L) { return signedIn() && (isOwner() || myRoleIs(L, ['commissioner'])); }
+    function siteOwnerUid(uid) { return exists(siteDoc()) && uid in get(siteDoc()).data.owners; }
     function invDoc(L) { return /databases/$(database)/documents/leagues/$(L)/secret/invite; }
     function linksDoc(L) { return /databases/$(database)/documents/leagues/$(L)/config/links; }
     function ownsTeamIn(L, cid) { return cid == 'j_' + request.auth.uid
@@ -128,10 +54,15 @@ service cloud.firestore {
     match /contacts/{uid} {
       allow read, write: if isOwner() || (signedIn() && request.auth.uid == uid);
     }
+    // Each person's list of leagues (for My Leagues and the league switcher); only that person reads or writes it.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
 
     // The league record itself (name, season). Only the Site Owner creates leagues for now.
     match /leagues/{L} {
       allow read: if inLeague(L);
+      allow list: if isOwner();
       allow write: if isOwner();
     }
     // League data: members read; commissioners (and the Site Owner) write. Password, member list and the
@@ -155,15 +86,20 @@ service cloud.firestore {
     match /leagues/{L}/logolog/{d} {
       allow read: if commish(L);
     }
-    // Members. A person joins as a coach only with a verified email and the league password; commissioners
-    // add, change (for example make someone a commissioner) and remove members; anyone can leave.
+    // Members. A person joins as a coach only with a verified email and the league password. The commissioner
+    // (or the Site Owner) adds, changes the role of and removes anyone except a Site Owner; co commissioners add,
+    // change and remove coaches only and cannot change roles; anyone can leave.
     match /leagues/{L}/members/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || commish(L));
       allow create: if signedIn() && request.auth.uid == uid && verified() && exists(invDoc(L))
                     && request.resource.data.code == get(invDoc(L)).data.code
                     && request.resource.data.get('role', 'coach') == 'coach';
-      allow create, update: if commish(L);
-      allow delete: if commish(L) || (signedIn() && request.auth.uid == uid);
+      allow create, update, delete: if isOwner() || (headCommish(L) && !siteOwnerUid(uid));
+      allow create: if commish(L) && request.resource.data.get('role', 'coach') == 'coach';
+      allow update: if commish(L) && resource.data.get('role', 'coach') == 'coach'
+                    && request.resource.data.get('role', 'coach') == 'coach';
+      allow delete: if (commish(L) && resource.data.get('role', 'coach') == 'coach')
+                    || (signedIn() && request.auth.uid == uid);
     }
     // Coaches: own names, own roster moves (logged in changes), own team logo.
     match /leagues/{L}/coachlu/{uid} {

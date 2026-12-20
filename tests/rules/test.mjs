@@ -5,7 +5,7 @@ import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebas
 import { doc, getDoc, setDoc, deleteDoc, collection, getDocs } from 'firebase/firestore';
 
 const file = process.argv[2];
-const cleanup = file.includes('cleanup');
+const cleanup = true; // the original layout is a read only backup since Dec 19
 const env = await initializeTestEnvironment({ projectId: 'demo-b1g', firestore: { rules: readFileSync(file, 'utf8'), host: '127.0.0.1', port: 8080 } });
 const L = 'leagues/b1g-hoops-2026';
 const seed = {
@@ -19,7 +19,8 @@ const seed = {
   [L]: { name: 'B1G' }, [`${L}/config/main`]: { name: 'B1G' }, [`${L}/config/links`]: { map: { cnick: 'nick', cteam2: 'coach2' } },
   [`${L}/secret/invite`]: { code: 'hoops' }, [`${L}/_migration/copy`]: { at: 'x' },
   [`${L}/members/coach1`]: { code: 'hoops', role: 'coach' }, [`${L}/members/coach2`]: { code: 'hoops', role: 'coach', cid: 'cteam2' },
-  [`${L}/members/kay`]: { role: 'commissioner' }, [`${L}/rounds/r1`]: { n: 1 }, [`${L}/rosters/j_coach1`]: { starters: [] },
+  [`${L}/members/kay`]: { role: 'cocommish' }, [`${L}/members/boss`]: { role: 'commissioner' }, [`${L}/members/kay2`]: { role: 'cocommish' },
+  [`${L}/members/nick`]: { role: 'commissioner' }, 'users/coach1': { leagues: { 'b1g-hoops-2026': { num: '1' } } }, [`${L}/rounds/r1`]: { n: 1 }, [`${L}/rosters/j_coach1`]: { starters: [] },
   [`${L}/rosters/cteam2`]: { starters: [] }, [`${L}/logos/j_coach1`]: { url: 'a', locked: false }, [`${L}/logos/cteam2`]: { url: 'a', locked: true },
   [`${L}/logolog/a`]: { by: 'x' },
   'leagues/other/config/main': { name: 'Other' }, 'leagues/other/members/zed': { role: 'commissioner' },
@@ -34,7 +35,7 @@ async function t(name, ok, p) {
   catch (e) { fail++; console.log(`FAIL: ${name} (expected ${ok ? 'allowed' : 'denied'})`, e.message?.slice(0, 140)); }
 }
 const rd = (db, p) => getDoc(doc(db, p)), wr = (db, p, v) => setDoc(doc(db, p), v), ls = (db, p) => getDocs(collection(db, p));
-const nick = g('nick'), coach1 = g('coach1'), coach2 = g('coach2'), kay = g('kay'), stranger = g('stranger'), oldadmin = g('oldadmin'), zed = g('zed');
+const nick = g('nick'), coach1 = g('coach1'), coach2 = g('coach2'), kay = g('kay'), stranger = g('stranger'), oldadmin = g('oldadmin'), zed = g('zed'), boss = g('boss');
 
 // ---- new layout
 await t('coach reads league setup', true, rd(coach1, `${L}/config/main`));
@@ -66,12 +67,36 @@ await t('coach cannot change site settings', false, wr(coach1, 'site/settings', 
 await t('coach cannot see another league', false, rd(coach1, 'leagues/other/config/main'));
 await t('other league commissioner cannot see this league', false, rd(zed, `${L}/config/main`));
 await t('other league commissioner cannot read this league password', false, rd(zed, `${L}/secret/invite`));
-await t('second commissioner changes league setup', true, wr(kay, `${L}/config/main`, { name: 'B1G!' }));
-await t('second commissioner reads the password', true, rd(kay, `${L}/secret/invite`));
-await t('second commissioner lists members', true, ls(kay, `${L}/members`));
-await t('second commissioner changes a role', true, wr(kay, `${L}/members/coach2`, { code: 'hoops', role: 'coach', cid: 'cteam2' }));
-await t('second commissioner cannot change site settings', false, wr(kay, 'site/settings', { owners: ['kay'] }));
-await t('second commissioner cannot read the copy record', false, rd(kay, `${L}/_migration/copy`));
+await t('co commissioner changes league setup', true, wr(kay, `${L}/config/main`, { name: 'B1G!' }));
+await t('co commissioner reads the password', true, rd(kay, `${L}/secret/invite`));
+await t('co commissioner lists members', true, ls(kay, `${L}/members`));
+await t('co commissioner updates a coach (team)', true, wr(kay, `${L}/members/coach2`, { code: 'hoops', role: 'coach', cid: 'cteam2' }));
+await t('co commissioner cannot change site settings', false, wr(kay, 'site/settings', { owners: ['kay'] }));
+await t('co commissioner cannot read the copy record', false, rd(kay, `${L}/_migration/copy`));
+// ---- roles (Dec 20)
+await t('co commissioner cannot make a coach co commissioner', false, wr(kay, `${L}/members/coach2`, { code: 'hoops', role: 'cocommish', cid: 'cteam2' }));
+await t('co commissioner cannot make himself commissioner', false, wr(kay, `${L}/members/kay`, { role: 'commissioner' }));
+await t('co commissioner cannot demote another co commissioner', false, wr(kay, `${L}/members/kay2`, { role: 'coach' }));
+await t('co commissioner cannot remove the commissioner', false, deleteDoc(doc(kay, `${L}/members/boss`)));
+await t('co commissioner cannot remove another co commissioner', false, deleteDoc(doc(kay, `${L}/members/kay2`)));
+await t('co commissioner cannot add a co commissioner', false, wr(kay, `${L}/members/new9`, { role: 'cocommish' }));
+await t('co commissioner adds a coach', true, wr(kay, `${L}/members/new8`, { role: 'coach', name: 'N8' }));
+await t('co commissioner removes a coach', true, deleteDoc(doc(kay, `${L}/members/new8`)));
+await t('commissioner makes a coach co commissioner', true, wr(boss, `${L}/members/coach2`, { code: 'hoops', role: 'cocommish', cid: 'cteam2' }));
+await t('new co commissioner can change league setup', true, wr(coach2, `${L}/config/main`, { name: 'B1G' }));
+await t('commissioner makes him a coach again', true, wr(boss, `${L}/members/coach2`, { code: 'hoops', role: 'coach', cid: 'cteam2' }));
+await t('demoted coach can no longer change league setup', false, wr(coach2, `${L}/config/main`, { name: 'X' }));
+await t('commissioner removes a co commissioner', true, deleteDoc(doc(boss, `${L}/members/kay2`)));
+await t('commissioner cannot demote the Site Owner', false, wr(boss, `${L}/members/nick`, { role: 'coach' }));
+await t('commissioner cannot remove the Site Owner', false, deleteDoc(doc(boss, `${L}/members/nick`)));
+await t('Site Owner changes any role', true, wr(nick, `${L}/members/boss`, { role: 'commissioner' }));
+await t('coach cannot change roles', false, wr(coach2, `${L}/members/coach2`, { code: 'hoops', role: 'commissioner', cid: 'cteam2' }));
+await t('own my leagues record readable', true, rd(coach1, 'users/coach1'));
+await t('own my leagues record writable', true, wr(coach2, 'users/coach2', { leagues: { 'b1g-hoops-2026': { num: '1' } } }));
+await t('another person\'s my leagues record not readable', false, rd(coach2, 'users/coach1'));
+await t('another person\'s my leagues record not writable', false, wr(coach2, 'users/coach1', { leagues: {} }));
+await t('site owner lists all leagues', true, ls(nick, 'leagues'));
+await t('a coach cannot list all leagues', false, ls(coach1, 'leagues'));
 await t('site owner changes league setup without a member record', true, wr(nick, `${L}/config/main`, { name: 'B1G' }));
 await t('site owner writes the shared feed', true, wr(nick, 'feed/curstats', { asOf: 'z' }));
 await t('site owner reads another league', true, rd(nick, 'leagues/other/config/main'));
