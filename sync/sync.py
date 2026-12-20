@@ -220,7 +220,8 @@ return {games:GAMES.map(g=>({id:g.id,date:ymd(g.date),away:g.away,home:g.home,ti
  pl:(()=>{const p=plan(leagueSize());return {reg:p.reg,spans:p.spans,poEnd:p.poEnd}})(),pp:S.cfg.postponed||{}}}"""
 JS_LOCKS = """([tips,now])=>{S.tips=tips;const cs=S.cfg.coaches;
 const ready=cs.length>0&&cs.every(c=>rosterAt(c.id,now).starters.length);
-return {ready,rounds:ROUNDS.map(R=>{const L=lockTs(R);return {n:R.n,lock:L,lineups:ready&&L<=now?Object.fromEntries(cs.map(c=>{const ro=rosterAt(c.id,L);
+const F=typeof seasonFirst==='function'?seasonFirst():1;
+return {ready,rounds:ROUNDS.map(R=>{const L=lockTs(R);return {n:R.n,lock:L,lineups:ready&&R.n>=F&&L<=now?Object.fromEntries(cs.map(c=>{const ro=rosterAt(c.id,L);
  return [c.id,{starters:[...ro.starters],reserves:[...ro.reserves],off:ro.off||'',def:ro.def||''}]})):null}})}}"""
 
 
@@ -236,7 +237,7 @@ for(const rd of docs){const n=rd.n,R=ROUNDS[n-1];if(!R||!rd.lineups||rd.final||r
  out[n]={lineups,plock,plockDone:all&&now>=lastTip(R)}}
 return out}"""
 
-JS_TIPS = """([tips])=>{S.tips=tips;return ROUNDS.map(R=>({n:R.n,lock:lockTs(R),tips:[...new Set(R.entries.map(e=>tipAt(e.game).ts))]}))}"""
+JS_TIPS = """([tips])=>{S.tips=tips;const F=typeof seasonFirst==='function'?seasonFirst():1;return ROUNDS.filter(R=>R.n>=F).map(R=>({n:R.n,lock:lockTs(R),tips:[...new Set(R.entries.map(e=>tipAt(e.game).ts))]}))}"""
 
 
 _PW = {}  # one browser for every league's page in a run (Stage 4)

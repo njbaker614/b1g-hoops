@@ -885,28 +885,40 @@ const SLOTS10=[1,0,0,0,3,10,6,7,2,0,0,0,4,9,5,8];
 const playoffTeams=()=>{const n=leagueSize(),q=+(S.cfg.playoffTeams||0);return q>=2&&q<=n&&q%2===0?q:0};
 function poRounds(n){return bracketFor(playoffTeams()||Math.min(n,4))}
 function byeTxt(b,dbl){if(dbl)return 'top 2 seeds get byes through Round 1 and the quarterfinals';return b?`top ${b===1?'seed gets':b+' seeds get'} a first round bye`:'no byes'}
-function regChoices(n,gap){ // regular season lengths allowed (14 to 16). Back to back: playoffs start the next round. Every other round: an off round before each playoff round. The season ends by Round 20.
+function regChoices(n,gap,first){ // the last regular season round. Back to back: playoffs start the next round. Every other round: an off round before each playoff round. The season ends by Round 20.
   const {pr}=poRounds(n);const st=gap?2:1;const out=[];
+  if(first){ /* Dec 20: a season that starts at Round `first` (a league that begins mid season). The regular season runs from
+     the first round to the latest round that still lets the playoffs finish by Round 20 (shorter is allowed, at least
+     4 rounds when there is room). */
+    const max=NROUNDS-st*pr;const lo=Math.max(first,Math.min(first+3,max));for(let reg=lo;reg<=max;reg++)out.push(reg);return out}
+  // Original rule (leagues that saved their season before Dec 20 and always start at Round 1): 14 to 16 rounds, finish Rounds 16 to 20.
   for(let reg=PO_START[0]-1;reg<=PO_START[1]-1;reg++){const end=reg+st*pr;if(end>=PO_END[0]&&end<=PO_END[1])out.push(reg)}
   return out;
 }
-const gapOK=n=>regChoices(n,true).length>0;
+/* The first round no league lineups have locked for yet (where a new league's season starts by default). */
+const NOR={t:0,v:1};function nextOpenRound(){const now=Date.now();if(now-NOR.t<60000)return NOR.v;let v=NROUNDS;for(const R of ROUNDS){try{if(lockTs(R)>now){v=R.n;break}}catch(e){}}NOR.t=now;NOR.v=v;return v}
+/* A season saved before Dec 20 has no first round: it starts at Round 1 and keeps the original rule. */
+const seasonLegacy=sea=>!!sea&&sea.reg!=null&&!sea.first;
+const gapOK=(n,first)=>regChoices(n,true,first).length>0;
 function seasonOpts(n,sea){
-  const {pr}=poRounds(n);sea=sea||{};const gap=sea.poGap===false?false:gapOK(n);const ch=regChoices(n,gap);
-  const reg=ch.includes(+sea.reg)?+sea.reg:(ch.includes(PO_START[0]-1)?PO_START[0]-1:ch[0]);const st=gap?2:1;
-  return {reg,poStart:reg+st,poEnd:reg+st*pr,gap,poGap:gap};
+  const {pr}=poRounds(n);sea=sea||{};const first=sea.first?+sea.first:(seasonLegacy(sea)?null:nextOpenRound());
+  const gap=sea.poGap===false?false:gapOK(n,first);const ch=regChoices(n,gap,first);
+  const reg=ch.includes(+sea.reg)?+sea.reg:first?(ch.length?ch[ch.length-1]:first-1):(ch.includes(PO_START[0]-1)?PO_START[0]-1:ch[0]);const st=gap?2:1;
+  return {reg,poStart:reg+st,poEnd:reg+st*pr,gap,poGap:gap,first:first||1,legacy:!first};
 }
+/* The round this league's regular season starts. */
+function seasonFirst(){const n=leagueSize();return n>=2?seasonOpts(n,S.cfg.season).first:1}
 function roundsTxt(a){return a.length===1?`Round ${a[0]}`:`Rounds ${a.slice(0,-1).join(', ')} and ${a[a.length-1]}`}
 function poRoundsTxt(pl){return pl.gap?roundsTxt(pl.spans.map(sp=>sp[0])):rangeTxt(pl.poStart,pl.poEnd)}
 function offRounds(pl){const o=[];for(let r=pl.reg+1;r<pl.poEnd;r++)if(!pl.spans.some(sp=>r>=sp[0]&&r<=sp[1]))o.push(r);return o}
 function plan(n){
-  if(n<2) return {reg:0,brk:0,pr:0,q:0,single:0,poStart:0,poEnd:0,spans:[]};
+  if(n<2) return {reg:0,brk:0,pr:0,q:0,single:0,poStart:0,poEnd:0,spans:[],first:1,nreg:0};
   const single=n%2?n:n-1;const {q,pr}=poRounds(n);
-  const {reg,poStart,poEnd,gap}=seasonOpts(n,S.cfg.season);const spans=[];
+  const {reg,poStart,poEnd,gap,first}=seasonOpts(n,S.cfg.season);const spans=[];
   if(gap){for(let p=1;p<=pr;p++){const r=reg+2*p;spans.push([r,r])}}
   else{const L=poEnd-poStart+1,base=Math.floor(L/pr),extra=L%pr;let at=poStart;
   for(let p=1;p<=pr;p++){const len=base+(p>pr-extra?1:0);spans.push([at,at+len-1]);at+=len}}
-  return {reg,brk:poStart-reg-1,pr,q,single,poStart,poEnd,spans,gap};
+  return {reg,brk:poStart-reg-1,pr,q,single,poStart,poEnd,spans,gap,first,nreg:Math.max(0,reg-first+1)};
 }
 function roundRobin(ids){
   let a=[...ids];if(a.length%2)a.push(null);const n=a.length,out=[];
@@ -1059,10 +1071,10 @@ function coachOrder(){const ids=S.cfg.coaches.map(c=>c.id);const o=(S.cfg.order|
 
 /* Matchups for a fantasy round number */
 function regPairs(n){
-  const pl=plan(leagueSize());if(n<1||n>pl.reg)return null;
-  const base=roundRobin(coachOrder());const idx=(n-1)%pl.single;return base[idx];
+  const pl=plan(leagueSize());if(n<pl.first||n>pl.reg)return null;
+  const base=roundRobin(coachOrder());const idx=(n-pl.first)%pl.single;return base[idx];
 }
-function roundKind(n){const pl=plan(leagueSize());if(n<=pl.reg)return 'reg';if(n>pl.poEnd)return 'none';if(pl.spans.some(sp=>n>=sp[0]&&n<=sp[1]))return 'po';return 'break'}
+function roundKind(n){const pl=plan(leagueSize());if(n<pl.first)return 'none';if(n<=pl.reg)return 'reg';if(n>pl.poEnd)return 'none';if(pl.spans.some(sp=>n>=sp[0]&&n<=sp[1]))return 'po';return 'break'}
 
 /* Live scoring (display only, website). While league games are on, each page reads ESPN's live box scores about every
    minute. A live line counts only once the player has checked in (or his game is final), so no automatic bench sub
@@ -1154,7 +1166,7 @@ function standings(){
   const tab=Object.fromEntries(S.cfg.coaches.map(c=>[c.id,{id:c.id,w:0,l:0,t:0,pf:0,g:0,pa:0}]));
   const h2h={};const hr=(a,b)=>((h2h[a]=h2h[a]||{})[b]=h2h[a][b]||{w:0,l:0,t:0});
   let played=0;
-  for(let n=1;n<=pl.reg;n++){
+  for(let n=pl.first;n<=pl.reg;n++){
     const rd=S.rounds['r'+n];if(!rd?.final)continue;played++;
     for(const [a,b] of regPairs(n)||[]){
       if(!a||!b)continue;const sa=scoreCoach(rd,a),sb=scoreCoach(rd,b);if(!sa||!sb)continue;
@@ -1177,7 +1189,7 @@ function standings(){
   /* Before any round is final: alphabetical by coach until Round 1 is final. */
   const early=false;
   if(!played)rows.sort((x,y)=>coachName(x.id).localeCompare(coachName(y.id)));
-  return {rows,played,reg:pl.reg,early};
+  return {rows,played,reg:pl.nreg,first:pl.first,early};
 }
 function seedOrder(size){let o=[1];while(o.length<size){const m=o.length*2+1;o=o.flatMap(s=>[s,m-s])}return o}
 function scoreSpan(from,to,cid){ // playoff matchup spanning several rounds: totals add up
@@ -1202,15 +1214,15 @@ function bracket(){
     }
     cols.push({p,n:from,from,to,games});slots=next;
   }
-  return {cols,final:st.played>=pl.reg&&pl.reg>0,champ:slots[0]?.id||null};
+  return {cols,final:st.played>=pl.nreg&&pl.nreg>0,champ:slots[0]?.id||null};
 }
 function poPairs(n){const b=bracket();if(!b)return null;const c=b.cols.find(c=>n>=c.from&&n<=c.to);if(!c)return null;return c.games.filter(g=>!g.bye).map(g=>[g.a?.id||null,g.b?.id||null])}
 const rangeTxt=(a,b)=>a===b?`Round ${a}`:`Rounds ${a}–${b}`;
 function poName(p,pr){return p===pr?'Championship':p===pr-1?'Semifinals':p===pr-2?'Quarterfinals':'Opening round'}
 function formatSummary(pl,n){
-  const full=Math.floor(pl.reg/pl.single),rem=pl.reg%pl.single;
+  const full=Math.floor(pl.nreg/pl.single),rem=pl.nreg%pl.single;
   const meet=full?`${full} full round robin${full>1?'s':''}${rem?` plus ${rem} more round${rem>1?'s':''}`:''}`:`a partial round robin (${pl.single} rounds are needed for everyone to meet once)`;
-  return `Regular season: ${rangeTxt(1,pl.reg)}, ${meet}${n%2?', one bye each round':''}. ${offRounds(pl).length?`Off (no matchups): ${roundsTxt(offRounds(pl))}. `:''}Playoffs: ${poRoundsTxt(pl)}, ${pl.q} teams${pl.gap?', every other round so each playoff round finishes before the next one starts':''}. ${pl.spans.map((sp,i)=>`${poName(i+1,pl.pr)} ${rangeTxt(sp[0],sp[1])}`).join(', ')}.`;
+  return `Regular season: ${rangeTxt(pl.first,pl.reg)}${pl.first>1?` (${pl.nreg} rounds)`:''}, ${meet}${n%2?', one bye each round':''}. ${offRounds(pl).length?`Off (no matchups): ${roundsTxt(offRounds(pl))}. `:''}Playoffs: ${poRoundsTxt(pl)}, ${pl.q} teams${pl.gap?', every other round so each playoff round finishes before the next one starts':''}. ${pl.spans.map((sp,i)=>`${poName(i+1,pl.pr)} ${rangeTxt(sp[0],sp[1])}`).join(', ')}.`;
 }
 function pairsFor(n){const k=roundKind(n);if(k==='reg')return regPairs(n);if(k==='po')return poPairs(n);return []}
 
@@ -1279,8 +1291,8 @@ function vHome(){
   <div class="rules">
    <section><h3>General</h3><ol>
     <li>The league holds an even number of teams: 4, 6, 8, 10 or 12, so every team plays every round with no regular season byes. The commissioner sets the league size first, then builds the season and playoff format around it.</li>
-    <li>Round robin format. The commissioner sets how many regular season rounds there are (${PO_START[0]-1}, ${PO_START[0]} or ${PO_START[1]-1}), and the round robin repeats until they run out.${leagueSize()?` This season: ${pl.reg} rounds with ${leagueSize()} teams.`:''} Afterward the top seeds play a single-elimination tournament for the title.</li>
-    <li>Round 1 starts <strong>${fmtDW(ROUNDS[0].start)}</strong>. Each round pairs two coaches, and the higher fantasy total for the round wins.</li>
+    <li>Round robin format. The commissioner sets how many regular season rounds there are (${PO_START[0]-1}, ${PO_START[0]} or ${PO_START[1]-1}), and the round robin repeats until they run out.${leagueSize()?` This season: ${pl.nreg} rounds with ${leagueSize()} teams${pl.first>1?`, starting at Round ${pl.first}`:''}.`:''} Afterward the top seeds play a single-elimination tournament for the title.</li>
+    <li>${pl.first>1?`This league's season starts at Round ${pl.first}`:'Round 1 starts'} <strong>${fmtDW(ROUNDS[pl.first-1].start)}</strong>. Each round pairs two coaches, and the higher fantasy total for the round wins.</li>
     <li>A round is each Big Ten team's next conference game. Round 1 is every team's first league game, Round 2 every team's second, and so on through Round 20. Because teams play on different days, rounds overlap: Round 1 runs ${fmtD(ROUNDS[0].start)} – ${fmtD(ROUNDS[0].end)} while Round 2 runs ${fmtD(ROUNDS[1].start)} – ${fmtD(ROUNDS[1].end)}.</li>
     <li>On the <a href="#rounds">Round Schedule</a>, a team's players and units score only in the game where that team's name is bold. A team can appear twice in a round's date window, but only its bold game counts.</li>
     <li>Standings go by win-loss record. Ties in record are broken by total points scored, then head to head record between the tied teams (combined record if three or more are tied), then fewest total points allowed, then a coin flip by the commissioner.</li>
@@ -1314,7 +1326,7 @@ function vHome(){
    </section>
    <section><h3>Playoffs</h3><ol>
     <li>The commissioner sets how many teams make the playoffs, always an even number (2, 4, 6, 8, 10 or 12, up to the league size). With 10 teams, seeds 1 and 2 skip Round 1 and the quarterfinals while seeds 3 to 10 play down to two semifinal spots. Otherwise, when that number doesn't fill a full bracket (2, 4, 8 or 16), the top seeds get first round byes.${playoffTeams()?(()=>{const b=bracketFor(playoffTeams());return ` This season: ${b.q} of ${leagueSize()} teams make it, ${byeTxt(b.byes,b.dbl)}.`})():''}</li>
-    <li>The playoffs follow the regular season. The commissioner chooses <strong>every other round</strong>, with an off round before each playoff round so every playoff round finishes before the next one starts, or <strong>back to back</strong> rounds. Each playoff matchup is one round, and the season ends by Round 20.${leagueSize()&&playoffTeams()?` This season: regular season Rounds 1 to ${pl.reg}, playoffs ${poRoundsTxt(pl)}${offRounds(pl).length?`, with no matchups in ${roundsTxt(offRounds(pl))}`:''}.`:''}</li>
+    <li>The playoffs follow the regular season. The commissioner chooses <strong>every other round</strong>, with an off round before each playoff round so every playoff round finishes before the next one starts, or <strong>back to back</strong> rounds. Each playoff matchup is one round, and the season ends by Round 20.${leagueSize()&&playoffTeams()?` This season: regular season Rounds ${pl.first} to ${pl.reg}, playoffs ${poRoundsTxt(pl)}${offRounds(pl).length?`, with no matchups in ${roundsTxt(offRounds(pl))}`:''}.`:''}</li>
     <li>${pl.gap?'Because of the off rounds, the regular season and each playoff round are final before the next playoff lineup is due, so you always know your opponent.':"Playoff rounds overlap like regular rounds, so the next round's lineup is due before you know whether you advanced."}</li>
     <li>Ties use the regular-season tiebreakers.</li>
    </ol></section>
@@ -1765,7 +1777,8 @@ function vMatchups(){
   const pl=plan(n);const {live,next}=roundStatus();const cur=(live[0]||next)?.n;
   let out=dataNote()+head('Head to Head Schedule',`${n} coaches. ${formatSummary(pl,n)}`);
   out+='<div class="tw"><table><thead><tr><th>Round</th><th>Dates</th><th>Matchups</th></tr></thead><tbody>';
-  for(let r=1;r<=pl.reg;r++){const R=ROUNDS[r-1];const pairs=regPairs(r);
+  if(pl.first>1)out+=`<tr><td><strong>${rangeTxt(1,pl.first-1)}</strong></td><td class="small mono">${fmtD(ROUNDS[0].start)} – ${fmtD(ROUNDS[pl.first-2].end)}</td><td class="muted small">Before this league's season</td></tr>`;
+  for(let r=pl.first;r<=pl.reg;r++){const R=ROUNDS[r-1];const pairs=regPairs(r);
     out+=`<tr${r===cur?' style="background:var(--accent-soft)"':''}><td><strong>Round ${r}</strong>${S.rounds['r'+r]?.final?' <span class="pill ok">Final</span>':''}</td><td class="small mono">${fmtD(R.start)} – ${fmtD(R.end)}</td><td style="white-space:normal">${pairs.map(([a,b])=>!a||!b?`<span class="muted">${esc(coachName(a||b))} bye</span>`:`${esc(coachName(a))} <span class="muted">vs</span> ${esc(coachName(b))}`).join('<span class="muted"> · </span>')}</td></tr>`}
   for(let r=pl.reg+1;r<=NROUNDS;r++){const R=ROUNDS[r-1];const k=roundKind(r);const pi=pl.spans.findIndex(sp=>r>=sp[0]&&r<=sp[1]);
     out+=`<tr><td><strong>Round ${r}</strong></td><td class="small mono">${fmtD(R.start)} – ${fmtD(R.end)}</td><td>${k==='break'?'<span class="muted">Off round, no matchups</span>':k==='po'?`<span class="pill acc">Playoffs</span> ${poName(pi+1,pl.pr)}${pl.spans[pi][0]!==pl.spans[pi][1]?` (${rangeTxt(...pl.spans[pi])}, scores combine)`:''} <a href="#bracket">bracket</a>`:'<span class="muted">Season over</span>'}</td></tr>`}
@@ -2032,12 +2045,12 @@ function shortCoach(cid){const p=String(coachName(cid)||'').trim().split(/\s+/);
 function standingsTable(st,limit){
   const pl=plan(leagueSize());const rows=limit?st.rows.slice(0,limit):st.rows;
   return `<div class="tw"><table><thead><tr><th class="n">#</th><th>Team</th><th class="n">W</th><th class="n">L</th>${st.rows.some(r=>r.t)?'<th class="n">T</th>':''}<th class="n">Pct</th><th class="n">${st.early?'Round 1 pts':'Total pts'}</th><th class="n">Pts allowed</th><th>Playoffs</th></tr></thead><tbody>
-  ${rows.map((r,i)=>`<tr><td class="n">${i+1}</td><td><span class="tbrow">${teamBadge(r.id,'xs')}<span><strong>${esc(coachTeam(r.id)||coachName(r.id))}</strong> <span class="cshort">${esc(shortCoach(r.id))}</span></span></span></td><td class="n">${r.w}</td><td class="n">${r.l}</td>${st.rows.some(x=>x.t)?`<td class="n">${r.t}</td>`:''}<td class="n">${r.g?r.pct.toFixed(3).replace(/^0/,''):'—'}</td><td class="n">${r1(st.early?r.sofar:r.pf).toFixed(1)}</td><td class="n">${r.g?r1(r.pa).toFixed(1):'—'}</td><td>${r.coin?'<span class="pill warn" title="Tied on record, total points, head to head and points allowed: the commissioner decides by coin flip">coin flip</span> ':''}${i<pl.q?`<span class="pill ${st.played>=pl.reg?'ok':'acc'}">${st.played>=pl.reg?'Seed '+(i+1):'In'}</span>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+  ${rows.map((r,i)=>`<tr><td class="n">${i+1}</td><td><span class="tbrow">${teamBadge(r.id,'xs')}<span><strong>${esc(coachTeam(r.id)||coachName(r.id))}</strong> <span class="cshort">${esc(shortCoach(r.id))}</span></span></span></td><td class="n">${r.w}</td><td class="n">${r.l}</td>${st.rows.some(x=>x.t)?`<td class="n">${r.t}</td>`:''}<td class="n">${r.g?r.pct.toFixed(3).replace(/^0/,''):'—'}</td><td class="n">${r1(st.early?r.sofar:r.pf).toFixed(1)}</td><td class="n">${r.g?r1(r.pa).toFixed(1):'—'}</td><td>${r.coin?'<span class="pill warn" title="Tied on record, total points, head to head and points allowed: the commissioner decides by coin flip">coin flip</span> ':''}${i<pl.q?`<span class="pill ${st.played>=pl.nreg?'ok':'acc'}">${st.played>=pl.nreg?'Seed '+(i+1):'In'}</span>`:''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function vStandings(){
   if(!ready())return dataNote()+head('Standings','')+noCoaches();
   const st=standings();
-  return dataNote()+head('Standings',`${st.played} of ${st.reg} regular-season rounds final. ${!st.played?'Listed alphabetically by coach until Round 1 is final. ':''}Ranked by win-loss record. Ties are broken by total points scored, then head to head record between the tied teams, then fewest total points allowed, then a coin flip by the commissioner.`)+standingsTable(st);
+  return dataNote()+head('Standings',`${st.played} of ${st.reg} regular-season rounds final. ${!st.played?`Listed alphabetically by coach until Round ${st.first||1} is final. `:''}Ranked by win-loss record. Ties are broken by total points scored, then head to head record between the tied teams, then fewest total points allowed, then a coin flip by the commissioner.`)+standingsTable(st);
 }
 
 function injuryPanel(){const ent=Object.entries(S.inj).filter(([k,x])=>INJL[x?.s]).sort((a,b)=>(P()[a[0]]?.team||'').localeCompare(P()[b[0]]?.team||''));
@@ -2101,10 +2114,10 @@ const fmtDraft=ts=>new Date(ts).toLocaleString('en-US',{timeZone:'America/New_Yo
 const toLocalInput=ts=>{const d=new Date(ts);const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
 function draftWhen(){const t=S.cfg.draftAt;if(!t||(S.draft.picks||[]).length)return null;return t}
 function draftSchedHTML(started){const t=S.cfg.draftAt;if(started)return t?`<p class="tiny muted" style="margin:10px 0 0">Scheduled for ${fmtDraft(t)}.</p>`:'';
-  const r1=lockTs(ROUNDS[0]);const late=t&&t>=r1;
+  const F=seasonFirst();const r1=lockTs(ROUNDS[F-1]);const late=t&&t>=r1;
   return `<div style="margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:6px"><div class="small" style="margin-bottom:6px"><strong>Draft date and time</strong>${t?` · <span style="color:${late?'var(--loss)':'var(--accent)'}">${fmtDraft(t)}</span>`:' · <span class="muted">not set</span>'}</div>
    <div class="row" style="gap:8px;flex-wrap:wrap"><input type="date" id="draftDateIn" value="${t?toLocalInput(t).slice(0,10):''}" style="flex:1 1 150px"><select id="draftTimeIn" style="flex:0 1 130px" aria-label="Draft time">${(()=>{const cur=t?toLocalInput(t).slice(11,16):'19:00';let o='';for(let m=0;m<1440;m+=15){const hh=String(Math.floor(m/60)).padStart(2,'0'),mm=String(m%60).padStart(2,'0');const v=hh+':'+mm;const h12=(Math.floor(m/60)%12)||12;o+=`<option value="${v}"${v===cur?' selected':''}>${h12}:${mm} ${m<720?'AM':'PM'}</option>`}return o})()}</select><button data-act="saveDraftAt">${t?'Update':'Set date'}</button>${t?'<button class="ghost danger" data-act="clearDraftAt">Clear</button>':''}</div>
-   <p class="tiny muted" style="margin:6px 0 0">Times are in 15 minute steps, entered in your own time zone; everyone sees it in Eastern time on Home and the Draft Board. ${late?'<strong style="color:var(--loss)">This is after Round 1 lineups lock ('+fmtLock(ROUNDS[0])+'). Draft before then.</strong>':'Must be before Round 1 lineups lock: '+fmtLock(ROUNDS[0])+'.'}</p></div>`}
+   <p class="tiny muted" style="margin:6px 0 0">Times are in 15 minute steps, entered in your own time zone; everyone sees it in Eastern time on Home and the Draft Board. ${late?'<strong style="color:var(--loss)">This is after Round '+F+' lineups lock ('+fmtLock(ROUNDS[F-1])+'). Draft before then.</strong>':'Must be before Round '+F+' lineups lock: '+fmtLock(ROUNDS[F-1])+'.'}</p></div>`}
 function draftStep(started){
   const total=leagueSize()*DRN();const made=(S.draft.picks||[]).length;
   let body;
@@ -2131,20 +2144,25 @@ function playoffPanel(started){
 }
 function seasonPanel(){
   if(!leagueSize()||!playoffTeams())return `<div class="panel"><h3>Step 3 · Season format</h3><p class="small muted" style="margin:0">${leagueSize()?'Choose how many teams make the playoffs in Step 2.':'Choose the league size in Step 1.'} The regular season and playoff round options depend on the size of the bracket.</p></div>`;
-  const n=leagueSize();const sd=S.sd||{...seasonOpts(n,S.cfg.season)};const so=seasonOpts(n,sd);S.sd={reg:so.reg,poGap:so.gap};
+  const n=leagueSize();const sd=S.sd||(()=>{const o=seasonOpts(n,S.cfg.season);return {reg:o.reg,poGap:o.gap,first:o.legacy?undefined:o.first}})();const so=seasonOpts(n,sd);S.sd={reg:so.reg,poGap:so.gap,first:so.legacy?undefined:so.first};
   const {q,pr,byes}=poRounds(n);const opt=(a,b,v)=>Array.from({length:b-a+1},(_,i)=>a+i).map(x=>`<option value="${x}"${x===v?' selected':''}>${x}</option>`).join('');
-  const saved=seasonOpts(n,S.cfg.season);const changed=!S.cfg.season||saved.reg!==so.reg||saved.gap!==so.gap||S.cfg.season.poGap===undefined;
+  const saved=seasonOpts(n,S.cfg.season);const changed=!S.cfg.season||saved.reg!==so.reg||saved.gap!==so.gap||S.cfg.season.poGap===undefined||(!so.legacy&&+S.cfg.season.first!==so.first);
+  /* First round: locked once the season is under way (a round from the first round on has locked or been played). */
+  const F0=so.first;const underway=Object.keys(S.rounds||{}).some(k=>+k.slice(1)>=F0)||(()=>{try{return lockTs(ROUNDS[F0-1])<=Date.now()}catch(e){return false}})();
+  const nor=nextOpenRound();const fmax=NROUNDS-(so.gap?2:1)*pr;const fOpts=underway?[F0]:Array.from({length:Math.max(0,fmax-nor+1)},(_,i)=>nor+i);if(!fOpts.includes(F0))fOpts.unshift(F0);
   const prev={...S.cfg,season:so};const keep=S.cfg;S.cfg=prev;const pl=plan(n);S.cfg=keep;
   return `<div class="panel" style="grid-column:1/-1"><h3>Step 3 · Season format <span class="small muted" style="text-transform:none;font-family:var(--f-body)">for ${n} teams</span></h3>
    <div class="row">
     <label class="f">Playoff rounds<select id="sGap"><option value="1"${so.gap?' selected':''}${gapOK(n)?'':' disabled'}>Every other round (no overlap)</option><option value="0"${so.gap?'':' selected'}>Back to back</option></select></label>
-    <label class="f">Regular season rounds<select id="sReg">${regChoices(n,so.gap).map(x=>`<option value="${x}"${x===so.reg?' selected':''}>${x}</option>`).join('')}</select></label>
+    <label class="f">Season starts<select id="sFirst"${underway?' disabled title="The season is under way"':''}>${fOpts.map(x=>`<option value="${x}"${x===F0?' selected':''}>Round ${x}</option>`).join('')}</select></label>
+    <label class="f">Regular season ${so.legacy?'rounds':'ends'}<select id="sReg">${regChoices(n,so.gap,so.legacy?null:so.first).map(x=>`<option value="${x}"${x===so.reg?' selected':''}>${so.legacy?x:`Round ${x} (${x-so.first+1} rounds)`}</option>`).join('')}</select></label>
     <label class="f">Playoffs start<input id="sPSv" value="Round ${so.poStart}" readonly style="width:110px"></label>
     <label class="f">Season ends<input id="sPEv" value="Round ${so.poEnd}" readonly style="width:110px"></label>
     <button class="pri" data-act="saveSeason" style="align-self:flex-end" ${changed?'':'disabled'}>${changed?'Save format':'Saved'}</button>
    </div>
    <p class="small" style="margin:10px 0 0">${formatSummary(pl,n)}</p>
-   <p class="tiny muted" style="margin:6px 0 0">${q===8?'An':'A'} ${q} team bracket${byes?` with ${byes} bye${byes>1?'s':''}`:''} takes ${pr} round${pr>1?'s':''}, one round per matchup. ${so.gap?`Every other round: an off round comes before each playoff round, so the regular season and each playoff round are final before the next playoff lineup is due.`:`Back to back: playoffs start the round right after the regular season, and playoff rounds overlap like regular rounds.`} ${gapOK(n)?'':`Every other round needs the season to end by Round ${PO_END[1]}, which a ${pr} round bracket cannot do. `}${regChoices(n,so.gap).length<3?`Only ${regChoices(n,so.gap).join(' or ')} regular season rounds keep the finish between Round ${PO_END[0]} and ${PO_END[1]}.`:''}</p></div>`;
+   <p class="tiny muted" style="margin:6px 0 0">${q===8?'An':'A'} ${q} team bracket${byes?` with ${byes} bye${byes>1?'s':''}`:''} takes ${pr} round${pr>1?'s':''}, one round per matchup. ${so.gap?`Every other round: an off round comes before each playoff round, so the regular season and each playoff round are final before the next playoff lineup is due.`:`Back to back: playoffs start the round right after the regular season, and playoff rounds overlap like regular rounds.`} ${so.legacy?`${gapOK(n)?'':`Every other round needs the season to end by Round ${PO_END[1]}, which a ${pr} round bracket cannot do. `}${regChoices(n,so.gap).length<3?`Only ${regChoices(n,so.gap).join(' or ')} regular season rounds keep the finish between Round ${PO_END[0]} and ${PO_END[1]}.`:''}`:
+     `${so.reg===regChoices(n,so.gap,so.first).slice(-1)[0]?'The regular season is as long as it can be: ':'The longest regular season '}starting at Round ${so.first}${so.gap?' with every other round playoffs':' with back to back playoffs'} ${so.reg===regChoices(n,so.gap,so.first).slice(-1)[0]?'ends':'would end'} at Round ${NROUNDS-(so.gap?2:1)*pr} (${NROUNDS-(so.gap?2:1)*pr-so.first+1} rounds), so the ${pr} playoff rounds finish by Round ${NROUNDS}. ${gapOK(n,so.first)?'':'Every other round does not fit from this first round. '}`}${!so.legacy&&pl.nreg&&pl.nreg<pl.single?`<strong style="color:var(--loss)">Note: ${pl.nreg} regular season rounds is fewer than the ${pl.single} needed for every team to play every other team once.</strong>`:''}</p></div>`;
 }
 /* ===================== Stage 3 (Dec 20): roles, League members, My Leagues, league switcher ===================== */
 /* MULTI: the website running a league from the league layout (the hub copy keeps its own single league tools). */
@@ -2330,7 +2348,7 @@ V.addEventListener('click',async e=>{
   if(a==='rmCoach'){const id=b.dataset.c;if(id.startsWith('j_')){const u=id.slice(2);await write(async()=>{await db.doc(LP('coachlu/'+u)).delete();await saveCfg({order:coachOrder().filter(x=>x!==id)})},'Coach removed');return}await saveCfg({coaches:RAWCOACHES.filter(c=>c.id!==id),order:coachOrder().filter(x=>x!==id)},'Coach removed')}
   if(a==='ordUp'||a==='ordDn'){const o=coachOrder();const i=+b.dataset.i,j=a==='ordUp'?i-1:i+1;[o[i],o[j]]=[o[j],o[i]];await saveCfg({order:o})}
   if(a==='shuffle'){const o=coachOrder();for(let i=o.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[o[i],o[j]]=[o[j],o[i]]}await saveCfg({order:o},'Draft order randomized')}
-  if(a==='saveSeason'){const sd=S.sd;const so=seasonOpts(leagueSize(),sd);await saveCfg({season:{reg:so.reg,poStart:so.poStart,poEnd:so.poEnd,poGap:so.gap}},'Season format saved');S.resRound=null;return}
+  if(a==='saveSeason'){const sd=S.sd;const so=seasonOpts(leagueSize(),sd);await saveCfg({season:{reg:so.reg,poStart:so.poStart,poEnd:so.poEnd,poGap:so.gap,...(so.legacy?{}:{first:so.first})}},'Season format saved');S.resRound=null;return}
   if(a==='saveName'){const n=document.getElementById('lgN').value.trim()||'B1G Hoops Fantasy League';await saveCfg({name:n},'Saved')}
   if(a==='addPlayer'){const n=document.getElementById('npN').value.trim();if(!n){toast('Enter a player name.');return}const t=document.getElementById('npT').value;const id=slug(n)+'-'+t.toLowerCase();
     if(P()[id]){toast(`${n} is already in the pool.`);return}
@@ -2386,7 +2404,8 @@ V.addEventListener('change',async e=>{
   if(t.id==='poTeams'&&t.value){if(db){S.sd=null;const b=bracketFor(+t.value);await saveCfg({playoffTeams:+t.value},`${b.q} playoff teams, ${b.byes?b.byes+' bye'+(b.byes>1?'s':''):'no byes'}`)}return}
   if(t.id==='pSec'){if(db)await saveCfg({pickSec:+t.value},+t.value?`Time per pick: ${t.value} seconds`:'Time per pick: no time limit');return}
   if(t.id==='dType'){if(db)await saveCfg({draftType:t.value},`Draft type: ${t.value==='snake'?'snake':'straight (NFL-style)'}`);return}
-  if(t.id==='sGap'){S.sd={...(S.sd||{}),poGap:t.value==='1'};render();return}if(t.id==='sReg'){S.sd={...(S.sd||{}),reg:+t.value};render();return}
+  if(t.id==='sGap'){const sd={...(S.sd||{}),poGap:t.value==='1'};if(sd.first)delete sd.reg;S.sd=sd;render();return}
+  if(t.id==='sFirst'){const sd={...(S.sd||{}),first:+t.value};delete sd.reg;S.sd=sd;render();return}if(t.id==='sReg'){S.sd={...(S.sd||{}),reg:+t.value};render();return}
   if(t.id==='pteam'){S.poolF.team=t.value;render()} if(t.id==='ppos'){S.poolF.pos=t.value;render()} if(t.id==='pst'){S.poolF.st=t.value;render()} if(t.id==='tptype'){S.tpType=t.value;render()}
     if(t.id==='tpst'){S.tpSt=t.value;render()} if(t.id==='glsel'){S.glP=t.value;S.glAll=false;render()} if(t.id==='glseason'){S.glSeason=t.value;render()} if(t.id==='tlsel'){S.tlK=t.value;S.tlAll=false;render()} if(t.id==='tlseason'){S.tlSeason=t.value;render()} if(S.scF){let m;if((m=t.id.match(/^scon_(\d+)$/))){S.scF.stats[+m[1]].on=t.checked;S.scRev=false;render()}else if((m=t.id.match(/^sctb_(\d+)$/))){S.scF.tb[+m[1]].on=t.checked;S.scRev=false;render()}else if(t.name==='scap'){S.scAp=t.value;S.scRev=false;render()}else if(t.id==='scBan'){S.scBan=t.checked}} if(t.id==='logoFile'){const f=t.files&&t.files[0];if(f)logoPrep(f).then(d=>{S.logoDraft=d;S.logoErr='';render()}).catch(e=>{S.logoDraft=null;S.logoErr=String(e);render()})} if(t.id==='dTeam'){S.dTeam=t.value;render()} 
   if(t.id==='mvC'){S.mv={c:t.value,drop:'',add:''};render()}
