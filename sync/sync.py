@@ -51,6 +51,30 @@ def set_scoring(state):
     SCORING = max(vs, key=lambda v: v.get('v', 0))['s'] if vs else SC_DEFAULT
 
 
+def scoring_is_default():
+    key = lambda S: (json.dumps([[x['k'], float(x['w']), bool(x.get('on'))] for x in S['stats']]),
+                     json.dumps({u: {k: S[u].get(k) for k in ('base', 'mid', 'slope', 'floor', 'ceil')} for u in ('off', 'def')}, sort_keys=True, default=str))
+    return key(SCORING) == key(SC_DEFAULT)
+
+
+def cs_for_league(cs):
+    """Season stats with this league's scoring (the shared copy is scored with the default rules)."""
+    if scoring_is_default():
+        return cs
+    ps = {}
+    for pid, a in (cs.get('players') or {}).items():
+        if a.get('pts') is None:
+            ps[pid] = a
+            continue
+        val = lambda k: float(a.get(k) or 0)
+        ps[pid] = {**a, 'fp': r1(sum(float(x['w']) * val(x['k']) for x in SCORING['stats'] if x.get('on')))}
+    ts = {}
+    for k, a in (cs.get('teams') or {}).items():
+        rows = a.get('sc') or []
+        ts[k] = {**a, 'ofp': r1(sum(unit_fp('O', p) for p, _ in rows) / len(rows)), 'dfp': r1(sum(unit_fp('D', q) for _, q in rows) / len(rows))} if rows else a
+    return {**cs, 'players': ps, 'teams': ts}
+
+
 def fp_line(d):
     """Fantasy points for a stat line {pts, reb, ast, stl, blk, to} with the current scoring."""
     c = sum(1 for k in ('pts', 'reb', 'ast', 'stl', 'blk') if float(d.get(k) or 0) >= 10)
@@ -76,6 +100,11 @@ COLLECTIONS = ['league', 'rosters', 'rounds', 'coachlu', 'players', 'changes']
 # those records live: unset = the original places; set = leagues/<id>/... for league records and feed/... for the
 # shared Big Ten feed. Same mapping as LP() and SP() in index.html. Players stay shared at players/.
 LEAGUE = os.environ.get('B1G_LEAGUE', '').strip()
+# Stage 4 (Dec 20): with B1G_LEAGUE set the database uses the league layout and the job runs EVERY league in
+# leagues/ (shared Big Ten work once, then each league in turn). LEAGUE then names the league being worked on.
+LAYOUT = bool(LEAGUE)
+READS = [0]   # documents read this run (Firestore free plan: 50,000 a day)
+WROTE = [0]   # records written (or that a dry run would write)
 LEAGUE_DOC = {'league/config': 'config/main', 'league/draft': 'config/draft', 'league/links': 'config/links',
               'league/scoring': 'config/scoring', 'secret/league': 'secret/invite'}
 FEED_DOC = {'league/curstats': 'feed/curstats', 'league/injuries': 'feed/injuries', 'league/espn': 'feed/espn',
@@ -177,6 +206,7 @@ def load_state(db):
             if LEAGUE and c == f'leagues/{LEAGUE}/config' and k == f'config/{d.id}':
                 k = f'league/{d.id}'  # an unexpected setup doc keeps a league/ name
             st[k] = d.to_dict()
+            READS[0] += 1
     return json.loads(json.dumps(st, default=str))
 
 
@@ -209,13 +239,31 @@ return out}"""
 JS_TIPS = """([tips])=>{S.tips=tips;return ROUNDS.map(R=>({n:R.n,lock:lockTs(R),tips:[...new Set(R.entries.map(e=>tipAt(e.game).ts))]}))}"""
 
 
+_PW = {}  # one browser for every league's page in a run (Stage 4)
+
+
+def _browser():
+    if not _PW:
+        from playwright.sync_api import sync_playwright
+        import atexit
+        _PW['pw'] = sync_playwright().start()
+        _PW['browser'] = _PW['pw'].chromium.launch()
+
+        def stop():
+            try:
+                _PW['browser'].close()
+                _PW['pw'].stop()
+            except Exception:
+                pass
+        atexit.register(stop)
+    return _PW['browser']
+
+
 class Hub:
     def __init__(self, store):
-        from playwright.sync_api import sync_playwright
         mock = open(os.path.join(ROOT, 'sync', 'pagemock.js')).read().replace('__STORE__', json.dumps(store))
-        self.pw = sync_playwright().start()
-        self.browser = self.pw.chromium.launch()
-        ctx = self.browser.new_context(timezone_id='America/New_York')
+        ctx = _browser().new_context(timezone_id='America/New_York')
+        self.ctx = ctx
 
         def route(r):
             u = r.request.url
@@ -241,8 +289,10 @@ class Hub:
         return self.page.evaluate(js, arg)
 
     def close(self):
-        self.browser.close()
-        self.pw.stop()
+        try:
+            self.ctx.close()
+        except Exception:
+            pass
 
 
 # ---------------------------------------------------------------- computing
@@ -333,59 +383,75 @@ def progress_rounds(hub, state, have, now_ms, writes):
 
 def lock_watch(a, minutes):
     """Wake at every game tip in the next `minutes` (for rounds starting or in progress), and right at each tip
-    record the round's lineups (first tip) and freeze the players whose games just started."""
+    record the round's lineups (first tip) and freeze the players whose games just started. Every league (Stage 4)."""
     test = bool(a.state)
     clock = (lambda: int(dt.datetime.fromisoformat(a.now).timestamp() * 1000)) if a.now else (lambda: int(time.time() * 1000))
-    db = None if test else firestore_client()
-    load = (lambda: json.load(open(a.state))) if test else (lambda: load_state(db))
-    state = load()
-    if 'league/config' not in state:
-        log('No league in the database yet. Nothing to watch.')
-        return
+    if a.state:
+        db = None
+        loaders = [(None, lambda: json.load(open(a.state)))]
+    else:
+        db = get_db(a)
+        if LAYOUT:
+            loaders = [(L, (lambda L=L: load_league(db, L, load_shared(db)))) for L in list_leagues(db)]
+        else:
+            loaders = [(None, lambda: load_state(db))]
+    multi = len(loaders) > 1
     start = clock()
-    have = dict((state.get('league/tips') or {}).get('times') or {})
-    hub = Hub(state)
-    try:
-        rr = hub.ev(JS_TIPS, [have])
-    finally:
-        hub.close()
-    tips = sorted({t for R in rr if not (state.get(f"rounds/r{R['n']}") or {}).get('final')
-                   and not (state.get(f"rounds/r{R['n']}") or {}).get('plockDone')
-                   for t in R['tips'] if start < t <= start + minutes * 60000})
-    if not tips:
+    plan = {}  # tip -> [(league, loader)]
+    for L, load in loaders:
+        state = load()
+        if 'league/config' not in state:
+            log(f'League {L}: not set up yet, nothing to watch.' if L else 'No league in the database yet. Nothing to watch.')
+            continue
+        have = dict((state.get('league/tips') or {}).get('times') or {})
+        hub = Hub(state)
+        try:
+            rr = hub.ev(JS_TIPS, [have])
+        finally:
+            hub.close()
+        for t in sorted({t for R in rr if not (state.get(f"rounds/r{R['n']}") or {}).get('final')
+                         and not (state.get(f"rounds/r{R['n']}") or {}).get('plockDone')
+                         for t in R['tips'] if start < t <= start + minutes * 60000}):
+            plan.setdefault(t, []).append((L, load))
+    if not plan:
         log(f'No game tips in the next {minutes} minutes.')
-        return
-    log('Tips to watch: ' + ', '.join(dt.datetime.fromtimestamp(t / 1000, ET).strftime('%b %-d %-I:%M %p') for t in tips))
-    for t in tips:
+    else:
+        log('Tips to watch: ' + ', '.join(dt.datetime.fromtimestamp(t / 1000, ET).strftime('%b %-d %-I:%M %p')
+                                         + (f" ({', '.join(L for L, _ in plan[t])})" if multi else '') for t in sorted(plan)))
+    for t in sorted(plan):
         if a.now:  # test run: pretend the wait happened
             at_ms = t + 2000
         else:
             while clock() < t + 2000:
                 time.sleep(min(60, max(1, (t + 2000 - clock()) / 1000)))
             at_ms = clock()
-        state = load()  # fresh read right at the tip
-        have = dict((state.get('league/tips') or {}).get('times') or {})
-        writes = []
-        hub = Hub(state)
-        try:
-            lk, locked = lock_rounds(hub, state, have, at_ms, writes)
-            prog = progress_rounds(hub, state, have, at_ms, writes)
-            if hub.errors:
-                log('Page warnings:', '; '.join(hub.errors[:5]))
-        finally:
-            hub.close()
-        for path, data, merge in writes:
-            if a.dry_run or db is None:
-                log(f'[dry run] {"update" if merge else "set"} {db_path(path)}: ' + (json.dumps(data, default=str) if os.environ.get('SYNC_FULL_LOG') else ', '.join(data)))
-            else:
-                db.document(db_path(path)).set(data, merge=merge)
         when = dt.datetime.fromtimestamp(t / 1000, ET).strftime('%-I:%M %p')
-        if locked:
-            log(f"{when}: Round {', '.join(map(str, locked))} rosters set {round((at_ms - t) / 1000)} seconds after the first tip.")
-        for n, newly in prog:
-            log(f'{when}: Round {n}: {newly} player spots frozen {round((at_ms - t) / 1000)} seconds after the tip.')
-        if not locked and not prog:
-            log(f'{when}: nothing to lock.' if lk['ready'] else f'{when}: rosters are not all set yet.')
+        for L, load in plan[t]:
+            pre = f'[{L}] ' if multi else ''
+            try:
+                state = load()  # fresh read right at the tip
+                have = dict((state.get('league/tips') or {}).get('times') or {})
+                writes = []
+                set_scoring(state)
+                hub = Hub(state)
+                try:
+                    lk, locked = lock_rounds(hub, state, have, at_ms, writes)
+                    prog = progress_rounds(hub, state, have, at_ms, writes)
+                    if hub.errors:
+                        log(f'{pre}Page warnings:', '; '.join(hub.errors[:5]))
+                finally:
+                    hub.close()
+                flush(db, writes, a.dry_run or test, L, keys=True)
+                if locked:
+                    log(f"{pre}{when}: Round {', '.join(map(str, locked))} rosters set {round((at_ms - t) / 1000)} seconds after the first tip.")
+                for n, newly in prog:
+                    log(f'{pre}{when}: Round {n}: {newly} player spots frozen {round((at_ms - t) / 1000)} seconds after the tip.')
+                if not locked and not prog:
+                    log(f'{pre}{when}: nothing to lock.' if lk['ready'] else f'{pre}{when}: rosters are not all set yet.')
+            except Exception as e:  # one league's problem never stops the others
+                log(f'{pre}{when}: ERROR, this league was skipped at this tip: {type(e).__name__}: {e}')
+                if not multi:
+                    raise
     summ = os.environ.get('GITHUB_STEP_SUMMARY')
     if summ:
         with open(summ, 'a') as f:
@@ -395,6 +461,10 @@ def lock_watch(a, minutes):
 def num0(x, kind=int):
     v = pd.to_numeric(x, errors='coerce')
     return kind(0 if pd.isna(v) else v)
+
+
+def r3(x):
+    return round(float(x), 3)
 
 
 def r1(x):
@@ -476,13 +546,18 @@ def compute_curstats(box, sched, match, prev):
     for aid, g in b.groupby('athlete_id'):
         n = len(g)
         mp, pts, reb, ast, stl, blk, tov = (g[c].mean() for c in ['minutes', 'points', 'rebounds', 'assists', 'steals', 'blocks', 'turnovers'])
+        tens = (g[['points', 'rebounds', 'assists', 'steals', 'blocks']].fillna(0) >= 10).sum(axis=1)
         pid = g['pid'].iloc[0]
         if not isinstance(pid, str):
             if mp >= 12:
                 unmatched.append(f"{g['athlete_display_name'].iloc[0]} ({ID2K[int(g['team_id'].iloc[0])]}, {mp:.1f} min)")
             continue
+        # fp: default scoring (shared by every league). The raw per game averages (and double and triple double
+        # rates) let each league rescore with its own settings (Stage 4, Dec 20).
         players[pid] = {'g': int(n), 'gs': int(g['gs'].sum()), 'mp': r1(mp),
-                        'fp': r1(fp_line({'pts': pts, 'reb': reb, 'ast': ast, 'stl': stl, 'blk': blk, 'to': tov}))}
+                        'fp': r1(fp_line({'pts': pts, 'reb': reb, 'ast': ast, 'stl': stl, 'blk': blk, 'to': tov})),
+                        'pts': r3(pts), 'reb': r3(reb), 'ast': r3(ast), 'stl': r3(stl), 'blk': r3(blk), 'to': r3(tov),
+                        'dd': r3((tens >= 2).mean()), 'td': r3((tens >= 3).mean())}
     teams = dict((prev or {}).get('teams') or {})
     done = sched[sched['status_type_completed'].fillna(False).astype(bool)]
     for k, tid in ESPN.items():
@@ -497,7 +572,8 @@ def compute_curstats(box, sched, match, prev):
             n = len(rows)
             teams[k] = {'g': n, 'pf': r1(sum(p for p, _ in rows) / n), 'pa': r1(sum(a for _, a in rows) / n),
                         'ofp': r1(sum(unit_fp('O', p) for p, _ in rows) / n),
-                        'dfp': r1(sum(unit_fp('D', a) for _, a in rows) / n)}
+                        'dfp': r1(sum(unit_fp('D', a) for _, a in rows) / n),
+                        'sc': [[p, a] for p, a in rows]}
     for k, a in team_adjust(sched).items():
         if k in teams:
             teams[k] = {**teams[k], **a}
@@ -840,50 +916,132 @@ def covers_injuries(html, base, last_played, today, prev):
 
 
 # ---------------------------------------------------------------- main
+def list_leagues(db):
+    """Every league in the league layout, league 1 first (by league number)."""
+    out = []
+    for d in db.collection('leagues').stream():
+        READS[0] += 1
+        num = str((d.to_dict() or {}).get('number') or '')
+        out.append((int(num) if num.isdigit() else 10 ** 6, d.id))
+    return [L for _, L in sorted(out)]
+
+
+def load_shared(db):
+    """The shared Big Ten feed and the player list, under the job's original record names."""
+    st = {}
+    inv = {v: k for k, v in FEED_DOC.items()}
+    for d in db.collection('feed').stream():
+        st[inv.get(f'feed/{d.id}', f'feed/{d.id}')] = d.to_dict()
+        READS[0] += 1
+    for d in db.collection('players').stream():
+        st[f'players/{d.id}'] = d.to_dict()
+        READS[0] += 1
+    return st
+
+
+def load_league(db, league, shared):
+    """One league's records plus the shared ones, under the job's original record names."""
+    st = dict(shared)
+    inv = {v: k for k, v in LEAGUE_DOC.items()}
+    base = f'leagues/{league}'
+    for d in db.collection(f'{base}/config').stream():
+        st[inv.get(f'config/{d.id}', f'league/{d.id}')] = d.to_dict()
+        READS[0] += 1
+    for c in COLLECTIONS:
+        if c in ('league', 'players'):
+            continue
+        for d in db.collection(f'{base}/{c}').stream():
+            st[f'{c}/{d.id}'] = d.to_dict()
+            READS[0] += 1
+    return json.loads(json.dumps(st, default=str))
+
+
+def flush(db, writes, dry, league, keys=False):
+    """Write (path, data, merge) records for `league` (None: the original single league layout)."""
+    global LEAGUE
+    LEAGUE = league or ''
+    WROTE[0] += len(writes)
+    for path, data, merge in writes:
+        if dry or db is None:
+            if keys:  # the lock watch's dry run lists field names
+                log(f'[dry run] {"update" if merge else "set"} {db_path(path)}: ' + (json.dumps(data, default=str) if os.environ.get('SYNC_FULL_LOG') else ', '.join(data)))
+            else:
+                log(f'[dry run] {"merge" if merge else "set"} {db_path(path)}: {json.dumps(data) if os.environ.get("SYNC_FULL_LOG") else json.dumps(data)[:300]}')
+        else:
+            db.document(db_path(path)).set(data, merge=merge)
+
+
+def get_db(a):
+    if getattr(a, 'fake_db', None):
+        from migrate import Fake
+        return Fake(json.load(open(a.fake_db)))
+    return firestore_client()
+
+
+def leagues_to_run(a):
+    """[(league id or None, state)], and the database. League layout: every league; otherwise the original layout."""
+    if a.state:
+        return [(None, json.load(open(a.state)))], None
+    db = get_db(a)
+    if LAYOUT:
+        shared = load_shared(db)
+        return [(L, load_league(db, L, shared)) for L in list_leagues(db)], db
+    return [(None, load_state(db))], db
+
+
 def main():
+    global SCORING
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--state', help='read league data from this JSON file instead of Firebase (testing)')
+    ap.add_argument('--fake-db', help='use this {path: data} JSON file as the database (testing; implies the league layout)')
+    ap.add_argument('--fake-out', help='with --fake-db: save the database here after the writes (testing)')
     ap.add_argument('--hoopr-dir', help='read hoopR parquet files from this folder (testing)')
     ap.add_argument('--now', help='pretend the time is this ISO time (testing)')
     ap.add_argument('--covers', help='read the Covers injury page from this saved HTML file (testing)')
     ap.add_argument('--lock-watch', type=int, metavar='MINUTES', help='wait for a round lock within MINUTES and record it at the tip')
     a = ap.parse_args()
+    if a.fake_db:
+        globals()['LAYOUT'] = True
     if a.lock_watch:
         return lock_watch(a, a.lock_watch)
     now = dt.datetime.fromisoformat(a.now) if a.now else dt.datetime.now(dt.timezone.utc)
     now_ms = int(now.timestamp() * 1000)
     now_et = now.astimezone(ET)
     iso = now.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    dry = a.dry_run or (a.state and not a.fake_db)
 
-    if LEAGUE:
-        log(f'League: {LEAGUE}')
-    db = None
-    if a.state:
-        state = json.load(open(a.state))
-    else:
-        db = firestore_client()
-        state = load_state(db)
-    if 'league/config' not in state:
+    leagues, db = leagues_to_run(a)
+    if LAYOUT:
+        names = [L for L, _ in leagues]
+        log(f"League: {names[0]}" if len(names) == 1 else f"Leagues ({len(names)}): {', '.join(names)}")
+    skipped = [L for L, st in leagues if 'league/config' not in st]
+    for L in skipped:
+        log(f'League {L}: not set up yet (no league setup), skipped.')
+    leagues = [(L, st) for L, st in leagues if 'league/config' in st]
+    if not leagues:
         log('No league in the database yet (league/config missing). Nothing to do.')
         return
-    set_scoring(state)
+    multi = len(leagues) > 1
     hr = load_hoopr(a.hoopr_dir)
     box, sched = hr['box'], hr['sched']
     log(f"hoopR data: {len(box)} player lines, games through {sched[sched['status_type_completed'].fillna(False).astype(bool)]['ymd'].max()}")
 
-    writes = []  # (path, data, merge)
-    hub = Hub(state)
+    # ------------------------------------------------ shared Big Ten work (once), scored with the default rules
+    SCORING = SC_DEFAULT
+    L0, state0 = leagues[0]
+    shared_writes = []  # (path, data, merge)
+    hub0 = Hub(state0)
     try:
-        base = hub.ev(JS_BASE)
-        match = build_matcher(hub, base, box)
+        base = hub0.ev(JS_BASE)
+        match = build_matcher(hub0, base, box)
 
         # 1. tip times
-        tips_doc = state.get('league/tips') or {}
+        tips_doc = state0.get('league/tips') or {}
         have = dict(tips_doc.get('times') or {})
         add = new_tips(base, sched, have, now_et)
         if add:
-            writes.append(('league/tips', {'times': add}, True))
+            shared_writes.append(('league/tips', {'times': add}, True))
             have.update(add)
             log(f'Tip times added: {len(add)}')
 
@@ -900,64 +1058,83 @@ def main():
             if pid:
                 ath[aid] = pid
         espn = {'ev': ev, 'ath': ath, 'team': {str(v): k for k, v in ESPN.items()}, 'jersey': jersey_numbers(base, b1g, match)}
-        cur_espn = state.get('league/espn') or {}
+        cur_espn = state0.get('league/espn') or {}
         if {k: cur_espn.get(k) for k in espn} != espn:
-            writes.append(('league/espn', {**espn, 'updatedAt': iso}, False))
-            state['league/espn'] = espn
+            shared_writes.append(('league/espn', {**espn, 'updatedAt': iso}, False))
             log(f'ESPN ids for live scoring: {len(ev)} games, {len(ath)} players')
 
-        # 2. lock rounds
-        lk, locked = lock_rounds(hub, state, have, now_ms, writes)
-        for n, newly in progress_rounds(hub, state, have, now_ms, writes):
-            log(f'Round {n}: round lineups updated ({newly} player spots newly frozen at their tips)')
-        if locked:
-            log('Rounds locked:', ', '.join(map(str, locked)))
-        elif not lk['ready']:
-            log('Rosters are not all set yet (draft not done), so no rounds were locked.')
-        if hub.errors:
-            log('Page warnings:', '; '.join(hub.errors[:5]))
+        # season to date stats (needed by the round fills: postponed games use season averages)
+        prev = state0.get('league/curstats') or {}
+        cs, unmatched = compute_curstats(box, sched, match, prev)
+
+        # ------------------------------------------------ league work (each league in turn, with its own scoring)
+        for i, (L, state) in enumerate(leagues):
+            pre = f'[{L}] ' if multi else ''
+            writes = []
+            hub = hub0 if i == 0 else None
+            try:
+                set_scoring(state)
+                if hub is None:
+                    hub = Hub(state)
+                baseL = base if i == 0 else hub.ev(JS_BASE)
+                # 2. lock rounds
+                lk, locked = lock_rounds(hub, state, have, now_ms, writes)
+                for n, newly in progress_rounds(hub, state, have, now_ms, writes):
+                    log(f'{pre}Round {n}: round lineups updated ({newly} player spots newly frozen at their tips)')
+                if locked:
+                    log(f'{pre}Rounds locked:', ', '.join(map(str, locked)))
+                elif not lk['ready']:
+                    log(f'{pre}Rosters are not all set yet (draft not done), so no rounds were locked.')
+                if hub.errors:
+                    log(f'{pre}Page warnings:', '; '.join(hub.errors[:5]))
+                # 3. box scores
+                rounds_by_n = {r['n']: r for r in baseL['rounds']}
+                team_games = {k: [] for k in ESPN}
+                for n in sorted(rounds_by_n):
+                    for e in rounds_by_n[n]['games']:
+                        team_games[e['team']].append(e['gid'])
+                ctx = {'team_games': team_games, 'pp': {str(k): v for k, v in (baseL.get('pp') or {}).items()}, 'pl': baseL['pl'],
+                       'locks': {R['n']: R['lock'] for R in lk['rounds']}, 'now_ms': now_ms, 'today': now_et.strftime('%Y-%m-%d'),
+                       'cs': cs_for_league(cs)}
+                for n, rnd in rounds_by_n.items():
+                    path = f'rounds/r{n}'
+                    doc = state.get(path)
+                    if not doc or not doc.get('lineups'):
+                        continue
+                    s, t, flags, through, waiting, notes, fixed = fill_round(doc, rnd, baseL, sched, box, match, ctx)
+                    if fixed:
+                        log(f"{pre}Round {n}: corrected {len(fixed)} auto filled player lines to match the official box score" + (' (round is final)' if doc.get('final') is True else '') + ': ' + ', '.join(fixed))
+                    for w in waiting:
+                        log(f'{pre}Round {n}: box score not posted yet for {w}')
+                    if notes:
+                        writes.append((path, {'pp': notes}, True))
+                        for k, v in notes.items():
+                            log(f'{pre}Round {n}, {k}: {v}')
+                    if s or t:
+                        through_md = mdY(dt.datetime.strptime(through, '%Y-%m-%d'))[:-6] if through else ''
+                        # Only send maps that have lines: in a merge write an empty map replaces the stored one (wiping it).
+                        upd = {k: v for k, v in (('stats', s), ('teams', t), ('autoFilled', flags)) if v}
+                        upd['auto'] = {'updatedAt': iso, 'through': through_md, 'sources': ['ESPN box scores via sportsdataverse hoopR']}
+                        writes.append((path, upd, True))
+                        if len(s) > len(fixed) or t:
+                            log(f'{pre}Round {n}: filled {len(s) - len(fixed)} player lines and {len(t)} team lines')
+                if multi and not writes:
+                    log(f'{pre}nothing to change.')
+                flush(db, writes, dry, L)
+            except Exception as e:  # one league's problem never stops the others
+                log(f'{pre}ERROR, this league was skipped this run: {type(e).__name__}: {e}')
+                if not multi:
+                    raise
+            finally:
+                if hub is not None and hub is not hub0:
+                    hub.close()
     finally:
-        hub.close()
+        hub0.close()
+        SCORING = SC_DEFAULT
 
-    # 3. box scores (season to date stats first: postponed games may need season averages)
-    prev = state.get('league/curstats') or {}
-    cs, unmatched = compute_curstats(box, sched, match, prev)
-    rounds_by_n = {r['n']: r for r in base['rounds']}
-    team_games = {k: [] for k in ESPN}
-    for n in sorted(rounds_by_n):
-        for e in rounds_by_n[n]['games']:
-            team_games[e['team']].append(e['gid'])
-    ctx = {'team_games': team_games, 'pp': {str(k): v for k, v in (base.get('pp') or {}).items()}, 'pl': base['pl'],
-           'locks': {R['n']: R['lock'] for R in lk['rounds']}, 'now_ms': now_ms, 'today': now_et.strftime('%Y-%m-%d'), 'cs': cs}
-    filled_p = filled_t = 0
-    for n, rnd in rounds_by_n.items():
-        path = f'rounds/r{n}'
-        doc = state.get(path)
-        if not doc or not doc.get('lineups'):
-            continue
-        s, t, flags, through, waiting, notes, fixed = fill_round(doc, rnd, base, sched, box, match, ctx)
-        if fixed:
-            log(f"Round {n}: corrected {len(fixed)} auto filled player lines to match the official box score" + (' (round is final)' if doc.get('final') is True else '') + ': ' + ', '.join(fixed))
-        for w in waiting:
-            log(f'Round {n}: box score not posted yet for {w}')
-        if notes:
-            writes.append((path, {'pp': notes}, True))
-            for k, v in notes.items():
-                log(f'Round {n}, {k}: {v}')
-        if s or t:
-            through_md = mdY(dt.datetime.strptime(through, '%Y-%m-%d'))[:-6] if through else ''
-            # Only send maps that have lines: in a merge write an empty map replaces the stored one (wiping it).
-            upd = {k: v for k, v in (('stats', s), ('teams', t), ('autoFilled', flags)) if v}
-            upd['auto'] = {'updatedAt': iso, 'through': through_md, 'sources': ['ESPN box scores via sportsdataverse hoopR']}
-            writes.append((path, upd, True))
-            filled_p += len(s)
-            filled_t += len(t)
-            if len(s) > len(fixed) or t:
-                log(f'Round {n}: filled {len(s) - len(fixed)} player lines and {len(t)} team lines')
-
-    # 4. season to date stats
+    # 4. season to date stats (shared)
     if cs['players'] != (prev.get('players') or {}) or cs['teams'] != (prev.get('teams') or {}) or cs['asOf'] != prev.get('asOf'):
-        writes.append(('league/curstats', {**cs, 'updatedAt': iso}, False))
+        shared_writes.append(('league/curstats', {**cs, 'updatedAt': iso}, False))
         log(f"Current stats: {len(cs['players'])} players, {len(cs['teams'])} teams, games through {cs['asOf']}")
     else:
         log('Current stats unchanged.')
@@ -965,7 +1142,7 @@ def main():
         log('Players with 12+ minutes not in the pool:', '; '.join(sorted(unmatched)))
 
     # 5. injuries: the Covers report every run (feed/injuries.json from the old Claude task is the fallback)
-    cur = state.get('league/injuries') or {}
+    cur = state0.get('league/injuries') or {}
     manual = {k: v for k, v in (cur.get('players') or {}).items() if v.get('manual')}
     inj = None
     try:
@@ -989,7 +1166,7 @@ def main():
         log(f'Covers injury page could not be read ({type(e).__name__}: {e}); injury report left as it is.')
     if inj is not None:
         if inj['players'] != (cur.get('players') or {}) or inj['asOf'] != cur.get('asOf'):
-            writes.append(('league/injuries', inj, False))
+            shared_writes.append(('league/injuries', inj, False))
             olds = cur.get('players') or {}
             chg = [f"{pid} {(olds.get(pid) or {}).get('s', '-')}>{(inj['players'].get(pid) or {}).get('s', '-')}"
                    for pid in sorted(set(olds) | set(inj['players'])) if (olds.get(pid) or {}).get('s') != (inj['players'].get(pid) or {}).get('s')]
@@ -1006,7 +1183,7 @@ def main():
                 for k, v in (feed.get('players') or {}).items():
                     if k in ids and k not in players:
                         players[k] = {**v, 'manual': False}
-                writes.append(('league/injuries', {'asOf': feed.get('asOf', ''), 'updatedAt': feed['updatedAt'], 'players': players}, False))
+                shared_writes.append(('league/injuries', {'asOf': feed.get('asOf', ''), 'updatedAt': feed['updatedAt'], 'players': players}, False))
                 log(f'Injury report (feed file): {len(players)} tagged players (as of {feed.get("asOf", "")})')
 
     # 6. game log file (a site file, committed by the workflow when it changes)
@@ -1016,7 +1193,7 @@ def main():
         gl = build_gamelog(box, sched, match, base, old)
         if gl != old:
             n27 = sum(1 for v in gl.values() if isinstance(v, list) for r in v if r[0] == 2027)
-            if a.dry_run or db is None:  # never write the site file during a test run
+            if dry or db is None or a.fake_db:  # never write the site file during a test run
                 log(f"[dry run] game log: {n27} games this season, through {gl['_meta']['asOf']}")
             else:
                 with open(gl_path, 'w') as f:
@@ -1028,26 +1205,25 @@ def main():
         old = json.load(open(tl_path))
         tl = build_teamlog(sched, old)
         if tl != old:
-            if a.dry_run or db is None:
+            if dry or db is None or a.fake_db:
                 log(f"[dry run] team log through {tl['_meta']['asOf']}")
             else:
                 with open(tl_path, 'w') as f:
                     json.dump(tl, f, separators=(',', ':'), ensure_ascii=False)
                 log(f"Team log updated through {tl['_meta']['asOf']}")
 
-    # write
-    if not writes:
+    # write the shared records (feed/ in the league layout)
+    flush(db, shared_writes, dry, L0)
+    if not WROTE[0]:
         log('Nothing changed.')
-    for path, data, merge in writes:
-        if a.dry_run or db is None:
-            log(f'[dry run] {"merge" if merge else "set"} {db_path(path)}: {json.dumps(data) if os.environ.get("SYNC_FULL_LOG") else json.dumps(data)[:300]}')
-        else:
-            db.document(db_path(path)).set(data, merge=merge)
+    if a.fake_db and a.fake_out and not dry:
+        json.dump(db.docs, open(a.fake_out, 'w'))
+    if READS[0]:
+        log(f'Database reads this run: about {READS[0]}.')
     summ = os.environ.get('GITHUB_STEP_SUMMARY')
     if summ:
         with open(summ, 'a') as f:
             f.write('### League update\n\n' + '\n'.join('- ' + x for x in LOG) + '\n')
-
 
 if __name__ == '__main__':
     main()
