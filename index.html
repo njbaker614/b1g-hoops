@@ -933,7 +933,7 @@ const hasLine=s=>s&&s.min!==''&&s.min!=null;
 
 /* ===================== State ===================== */
 const S={cfg:{name:'B1G Hoops Fantasy League',coaches:[],order:[]},draft:{picks:[]},rosters:{},rounds:{},changes:[],extra:[],
-  dbOK:null,loaded:false,admin:false,realAdmin:false,preview:null,prevArr:null,me:null,links:{},coachlu:{},names:{},inj:{},injAsOf:null,work:{},resRound:null,pickFilter:'',poolF:{q:'',team:'',pos:'',st:null,sort:''},confirm:null};
+  dbOK:null,loaded:false,admin:false,realAdmin:false,preview:null,prevArr:null,me:null,links:{},coachlu:{},names:{},inj:{},injAsOf:null,work:{},resRound:null,pickFilter:'',poolF:{q:'',team:'',pos:'',st:null,sort:'',inj:''},confirm:null};
 /* ===== League data layer (multiple leagues, stage 1, Dec 17) =====
    Every league owned record goes through LP(); the shared Big Ten feed through SP(). With LEAGUE_ID null (today) both
    return the same paths the site has always used. After the migration LEAGUE_ID names the league and LP() maps into
@@ -1234,6 +1234,11 @@ function injOf(pid){const x=S.inj[pid];return x&&INJL[x.s]?x:null}
 const jn=pid=>{const j=S.espn&&S.espn.jersey&&S.espn.jersey[pid];return j!=null&&j!==''?String(j):''};
 const jnTag=pid=>{const j=jn(pid);return j?` <span class="pnum">#${esc(j)}</span>`:''};
 function injTag(pid){return jnTag(pid)+injOnly(pid)}
+/* Injury filter (Dec 20): '' all, 'healthy' no tag, 'any' any tag, or one tag Q, D, O. */
+const INJF=[['','All players'],['healthy','Healthy only'],['any','Any injury tag'],['Q','Questionable'],['D','Doubtful'],['O','Out']];
+function injMatch(pid,f){if(!f)return true;const x=injOf(pid);return f==='healthy'?!x:f==='any'?!!x:!!x&&x.s===f}
+function injSelect(id,v,label){return `<select id="${id}" aria-label="${label||'Injury filter'}">${INJF.map(([k,l])=>`<option value="${k}"${(v||'')===k?' selected':''}>${k===''?'Any injury status':l}</option>`).join('')}</select>`}
+function injAsOfTxt(){return S.injAsOf?`Injury report updated ${esc(S.injAsOf)} from Covers.`:'Injury report updates every half hour from Covers.'}
 function injOnly(pid){const x=injOf(pid);return x?` <span class="inj inj-${x.s}" title="${INJL[x.s]}${x.note?': '+esc(x.note):''}">${x.s}</span>`:''}
 function itemLabel(key){const [t,v]=key.split(':');if(t==='P'){const p=P()[v];return p?`${esc(p.name)}${injTag(v)} ${chip(p.team)}`:esc(v)}return `${chip(v)} ${t==='O'?'Offense':'Defense'}`}
 function itemText(key){const [t,v]=key.split(':');if(t==='P'){const p=P()[v];return p?`${p.name}${jn(v)?' #'+jn(v):''} (${p.team})`:v}return `${T[v]?.n||v} ${t==='O'?'offense':'defense'}`}
@@ -1740,7 +1745,7 @@ function vPlayerPool(){
   const own=ownerMap();const f=S.poolF;const q=f.q.toLowerCase();const di=draftInfo();const done=draftDone();
   const st=f.st??(done?'avail':'');
   const stOk=p=>{const k='P:'+p.id;if(st.startsWith('c:'))return own[k]===st.slice(2);switch(st){case 'avail':return !own[k];case 'owned':return !!own[k];case 'drafted':return !!di[k];case 'undrafted':return !di[k];case 'dropped':return !!di[k]&&!own[k];default:return true}};
-  const rows=allPlayers().filter(p=>(!q||p.name.toLowerCase().includes(q))&&(!f.team||p.team===f.team)&&(!f.pos||p.pos===f.pos)&&stOk(p))
+  const rows=allPlayers().filter(p=>(!q||p.name.toLowerCase().includes(q))&&(!f.team||p.team===f.team)&&(!f.pos||p.pos===f.pos)&&stOk(p)&&injMatch(p.id,f.inj))
 ;
   const sorted=sortBy(rows,'pp',{rank:p=>pj(p.id)?.rk,name:p=>p.name,team:p=>p.team,pos:p=>p.pos,own:p=>own['P:'+p.id]?ownLabel('P:'+p.id,own):null,proj:p=>pj(p.id)?.fpg,next:p=>nextGp(p)?.mean,tot:p=>pj(p.id)?.tot,pre:p=>pre(p.id)?.fpg,gp:p=>CUR[p.id]?.g??0,mpg:p=>CUR[p.id]?.mp,cur:p=>CUR[p.id]?.fp,vs:p=>curD(p.id),role:p=>({S:1,A:2}[liveRole(p)]||3),basis:p=>pj(p.id)?.b,note:p=>p.note||null});
   const nAvail=allPlayers().filter(p=>!own['P:'+p.id]).length;
@@ -1750,7 +1755,9 @@ function vPlayerPool(){
     <select id="pteam"><option value="">All teams</option>${TEAMS.map(t=>`<option value="${t.k}"${f.team===t.k?' selected':''}>${esc(t.n)}</option>`).join('')}</select>
     <select id="ppos"><option value="">All positions</option>${['G','F','C'].map(x=>`<option${f.pos===x?' selected':''}>${x}</option>`).join('')}</select>
     <select id="pst" aria-label="Which players"><option value=""${st===''?' selected':''}>All players</option><option value="avail"${st==='avail'?' selected':''}>${done?'Available (not drafted or picked up)':'Available'}</option><option value="owned"${st==='owned'?' selected':''}>On any fantasy team</option>${S.cfg.coaches.length?`<optgroup label="Fantasy team">${S.cfg.coaches.map(c=>`<option value="c:${esc(c.id)}"${st==='c:'+c.id?' selected':''}>${esc((coachTeam(c.id)?coachTeam(c.id)+' - ':'')+coachName(c.id))}</option>`).join('')}</optgroup>`:''}</select>
+    ${injSelect('pinj',f.inj)}
   </div>
+  <p class="small muted" style="margin:-4px 0 10px">${injAsOfTxt()} ${(()=>{const n=allPlayers().filter(p=>injOf(p.id)).length;return n?(f.inj==='any'&&!f.team&&!f.pos&&!f.q&&st===''?`Showing all ${n} injured players. <a href="#" data-act="poolInjOff">Show everyone</a>`:`<a href="#" data-act="poolInj">Show all injured players (${n})</a>`):'No players are tagged right now.'})()} Tap or hover a tag for the details.</p>
   <p class="scrollhint">Scroll inside the table, sideways for more columns (Shift + mouse wheel works too). The name column stays put.</p><div class="tw stick2"><table><thead><tr>${sth('pp','rank','Rank','asc','n','Rank by current Proj FP/game')}${sth('pp','name','Player','asc')}${sth('pp','team','Team','asc')}${sth('pp','pos','Pos','asc')}${sth('pp','role','Projected role','asc','','Starter if he has started at least half of his games and averages 12+ minutes; players with no games keep their preseason role. Updates each morning.')}${sth('pp','own','Fantasy team','asc')}${sth('pp','proj','Proj FP/game','desc','n','Preseason projection blended with games played this season; updates each morning')}${sth('pp','cur','Current FP/game','desc','n')}${sth('pp','mpg','Min/game','desc','n','Average minutes per game this season')}${sth('pp','gp','GP','desc','n','Games played this season')}${sth('pp','pre','Preseason FP/game','desc','n','Preseason projection, never changes')}${sth('pp','vs','vs preseason','desc','n','Current FP/game minus preseason projection')}${sth('pp','note','Notes','asc')}${sth('pp','basis','Basis','asc')}</tr></thead><tbody>
   ${sorted.map(p=>{const x=pj(p.id);const cc=curCells(p.id);return `<tr><td class="n">${x?x.rk:'—'}</td><td><a href="#game-log" data-act="glog" data-p="${p.id}" data-from="player-pool"><strong>${esc(p.name)}</strong></a>${injTag(p.id)}</td><td>${chip(p.team)}</td><td class="mono">${p.pos}</td><td>${roleCell(p)}</td>${ownCell('P:'+p.id,own,di)}<td class="n"><strong>${fmtFp(x?.fpg)}</strong></td>${cc.cur}${cc.mpg}${cc.gp}<td class="n muted">${fmtFp(x?.pre)}</td>${cc.vs}<td class="small muted">${p.note?(/pending|surgery|injury/i.test(p.note)?`<span class="pill warn">${esc(p.note)}</span>`:esc(p.note)):''}</td><td class="tiny muted" style="white-space:normal;min-width:380px">${esc(x?.b||'Added by commissioner, no projection')}</td></tr>`}).join('')||`<tr><td colspan="14" class="muted">${st.startsWith('c:')?'This team has no players yet.':'No players match these filters.'}</td></tr>`}
   </tbody></table></div>`;
@@ -1945,7 +1952,7 @@ function slpFaRow(k,o){ // free agent row: [+] rank pos avatar name Proj Cur
     <span class="snum strong">${o.proj!=null?o.proj.toFixed(1):'—'}</span><span class="snum"${o.tip?` title="${o.tip}"`:''}>${o.cur!=null?o.cur.toFixed(1):'—'}</span></div>`}
 function slpPlayers(cid){
   const own=ownerMap();const f=S.slp.f,q=(S.slp.q||'').toLowerCase();let ks=[];
-  if(f==='P')ks=allPlayers().filter(p=>!own['P:'+p.id]&&(!q||`${p.name} ${p.team} ${T[p.team].n}`.toLowerCase().includes(q))).sort((a,b)=>(pj(b.id)?.fpg??-1)-(pj(a.id)?.fpg??-1)).map(p=>'P:'+p.id);
+  if(f==='P')ks=allPlayers().filter(p=>!own['P:'+p.id]&&(!q||`${p.name} ${p.team} ${T[p.team].n}`.toLowerCase().includes(q))&&injMatch(p.id,S.slp.inj)).sort((a,b)=>(pj(b.id)?.fpg??-1)-(pj(a.id)?.fpg??-1)).map(p=>'P:'+p.id);
   else ks=TEAMS.filter(t=>!own[f+':'+t.k]&&(!q||`${t.n} ${t.k}`.toLowerCase().includes(q))).sort((a,b)=>f==='O'?TPROJ[b.k].ofp-TPROJ[a.k].ofp:TPROJ[b.k].dfp-TPROJ[a.k].dfp).map(t=>f+':'+t.k);
   const chips=[['P','Players'],['O','Offense'],['D','Defense']].map(([k,l])=>`<button class="schip${f===k?' on':''}" data-act="slpF" data-f="${k}">${l}</button>`).join('');
   const mv=canMove(cid);const fs=S.slp.fs||'proj',fd=S.slp.fd||-1;
@@ -1954,7 +1961,7 @@ function slpPlayers(cid){
   rows.sort((a,b)=>{const x=val(a),y=val(b);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return fd<0?y-x:x-y});
   const sh=(key,lab,tip)=>`<button class="ssort${fs===key?' on':''}" data-act="faSort" data-s="${key}" title="${tip}. Click to sort; click again to flip.">${lab}${fs===key?(fd<0?' ▼':' ▲'):''}</button>`;
   return `<div class="srow0"><div><div class="ssec">Free agents</div><div class="s2">${canMove(cid)?(S.admin?`Tap + to add to ${esc(coachName(cid))}, then choose who to drop.`:'Tap + to add to your team, then choose who to drop. Every move is posted on Roster Changes.'):'Available players and teams.'}</div></div></div>
-   <div class="row" style="gap:6px;margin:8px 0">${chips}<input id="slpQ" type="search" class="ssearch" placeholder="Search" value="${esc(S.slp.q||'')}"></div>
+   <div class="row" style="gap:6px;margin:8px 0">${chips}<input id="slpQ" type="search" class="ssearch" placeholder="Search" value="${esc(S.slp.q||'')}">${f==='P'?injSelect('slpInj',S.slp.inj):''}</div>
    <div class="scols fa${mv?' mv':''}">${mv?'<span></span>':''}${sh('rk','#','Rank by projection')}<span></span><span></span>${sh('proj','Proj','Projected FP per Big Ten game')}${sh('cur','Cur','FP per game so far this season, all games')}</div>
    <div class="s2" style="margin:-2px 0 4px 8px">Proj is FP per Big Ten game projected; Cur is FP per game so far this season, all games. Click #, Proj or Cur to sort.</div>
    ${rows.slice(0,60).map(r=>slpFaRow(r.k,{...r,mv})).join('')||'<div class="sempty">Nothing available matches.</div>'}`;
@@ -2230,6 +2237,8 @@ if(typeof document!=='undefined')document.addEventListener('click',e=>{const btn
   else if(S.lgMenu&&e.target.closest&&e.target.closest('#lgMenu a')){S.lgMenu=false;setTimeout(renderLeagueName,0)}});
 /* The sign in bar's "League members" button opens the League members panel. */
 if(typeof window!=='undefined')window.B1G_OPEN_MEMBERS=()=>{GO('#commissioner');setTimeout(()=>document.getElementById('membersPanel')?.scrollIntoView({behavior:'smooth',block:'start'}),350)};
+/* Injury tags: a tap shows the details (phones have no hover). */
+if(typeof document!=='undefined')document.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.target.closest('.inj[title]');if(!t)return;e.preventDefault();e.stopPropagation();toast(t.getAttribute('title'))},true);
 const VIEWS={'my-leagues':vMyLeagues,'profile':vProfile,'scoring':vScoring,'game-log':vGameLog,'team-log':vTeamLog,'home':vHome,'draft-board':vDraftBoard,'player-pool':vPlayerPool,'team-pool':vTeamPool,'matchup':vMatchupPage,'matchups':vMatchups,'rounds':vRounds,'bracket':vBracket,'rosters':vRosters,'roster-changes':vChanges,'round-results':vResults,'standings':vStandings,'commissioner':vCommish};
 function previewBar(){const c=coachById(S.preview);return `<div class="notice" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:var(--accent)"><span><strong>Previewing as ${esc(c?.team||'')} · ${esc(c?.name||'')}.</strong> This is what that coach sees. Changes you make here are not saved.</span><button data-act="previewExit">Exit preview</button></div>`}
 function startPreview(cid){S.preview=cid;S.prevArr=null;S.admin=false;S.lineupSel=null;S.rosterView=cid;S.slp=null;const w=document.getElementById('who');if(w)w.textContent='Previewing as coach';GO('#rosters');render()}
@@ -2316,6 +2325,8 @@ V.addEventListener('click',async e=>{
   if(a==='pwSave'){const i=document.getElementById('pwIn');const v=(i&&i.value||'').trim().toLowerCase();
     if(v.length<6){toast('Use at least 6 characters');return}
     await write(()=>db.doc(LP('secret/league')).set({code:v,updatedAt:Date.now(),by:S.me||''}),'League password saved');S.joinCode=v;render();return}
+  if(a==='poolInj'){e.preventDefault();S.poolF={...S.poolF,inj:'any',st:'',team:'',pos:'',q:''};render();return}
+  if(a==='poolInjOff'){e.preventDefault();S.poolF={...S.poolF,inj:''};render();return}
   if(a==='invShare'){try{await navigator.share({title:S.cfg.name||'Fantasy league invite',text:inviteMsg()})}catch(e){}return}
   if(a==='joinCancel'){if(!db||!S.me)return;const c={...S.coachlu};delete c[S.me];S.coachlu=c;refreshNames();render();await write(()=>db.doc(LP('coachlu/'+S.me)).delete(),'Request canceled');return}
   if(a==='clearOpenSlots'){const keep=RAWCOACHES.filter(c=>S.links[c.id]);const gone=RAWCOACHES.length-keep.length;if(!gone){toast('Every coach slot is linked.');return}const ids=new Set(keep.map(c=>c.id));await saveCfg({coaches:keep,order:coachOrder().filter(x=>ids.has(x)||x.startsWith('j_'))},`Removed ${gone} unlinked coach slot${gone>1?'s':''}`);return}
@@ -2403,6 +2414,8 @@ V.addEventListener('change',async e=>{
   if(t.id==='dType'){if(db)await saveCfg({draftType:t.value},`Draft type: ${t.value==='snake'?'snake':'straight (NFL-style)'}`);return}
   if(t.id==='sGap'){const sd={...(S.sd||{}),poGap:t.value==='1'};if(sd.first)delete sd.reg;S.sd=sd;render();return}
   if(t.id==='sFirst'){const sd={...(S.sd||{}),first:+t.value};delete sd.reg;S.sd=sd;render();return}if(t.id==='sReg'){S.sd={...(S.sd||{}),reg:+t.value};render();return}
+  if(t.id==='pinj'){S.poolF.inj=t.value;render();return}
+  if(t.id==='slpInj'){S.slp.inj=t.value;render();return}
   if(t.id==='pteam'){S.poolF.team=t.value;render()} if(t.id==='ppos'){S.poolF.pos=t.value;render()} if(t.id==='pst'){S.poolF.st=t.value;render()} if(t.id==='tptype'){S.tpType=t.value;render()}
     if(t.id==='tpst'){S.tpSt=t.value;render()} if(t.id==='glsel'){S.glP=t.value;S.glAll=false;render()} if(t.id==='glseason'){S.glSeason=t.value;render()} if(t.id==='tlsel'){S.tlK=t.value;S.tlAll=false;render()} if(t.id==='tlseason'){S.tlSeason=t.value;render()} if(S.scF){let m;if((m=t.id.match(/^scon_(\d+)$/))){S.scF.stats[+m[1]].on=t.checked;S.scRev=false;render()}else if((m=t.id.match(/^sctb_(\d+)$/))){S.scF.tb[+m[1]].on=t.checked;S.scRev=false;render()}else if(t.name==='scap'){S.scAp=t.value;S.scRev=false;render()}else if(t.id==='scBan'){S.scBan=t.checked}} if(t.id==='logoFile'){const f=t.files&&t.files[0];if(f)logoPrep(f).then(d=>{S.logoDraft=d;S.logoErr='';render()}).catch(e=>{S.logoDraft=null;S.logoErr=String(e);render()})} if(t.id==='dTeam'){S.dTeam=t.value;render()} 
   if(t.id==='mvC'){S.mv={c:t.value,drop:'',add:''};render()}
