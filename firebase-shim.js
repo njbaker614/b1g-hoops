@@ -25,18 +25,22 @@
           try{const s=await fs.getDoc(fs.doc(F,'site/settings'));owner=s.exists()&&(s.data().owners||[]).includes(user.uid)}catch(e){}
           try{const m=await fs.getDoc(fs.doc(F,LPS('members/'+user.uid)));if(m.exists()){member=true;role=m.data().role||'coach'}}catch(e){}
           if(owner)member=true;
-          admins=(owner||role==='commissioner')?[user.uid]:[];
+          admins=(owner||role==='commissioner'||role==='cocommish')?[user.uid]:[];
+          ROLE=owner?'owner':(member?role:'');
+          /* My Leagues record (users/{uid}): make sure this league is listed for a member who has not been here since. */
+          if(member&&role){try{const u=await fs.getDoc(fs.doc(F,'users/'+user.uid));const L=LEAGUE();
+            if(!(u.exists()&&(u.data().leagues||{})[L]))await fs.setDoc(fs.doc(F,'users/'+user.uid),{leagues:{[L]:{num:LNUM(),at:Date.now()}}},{merge:true})}catch(e){}}
         }else{
         try{const s=await fs.getDoc(fs.doc(F,'meta/admins'));admins=s.exists()?(s.data().uids||[]):null}catch(e){admins=[]}
         if(admins&&admins.includes(user.uid))member=true;
         else{try{member=(await fs.getDoc(fs.doc(F,LPS('members/'+user.uid)))).exists()}catch(e){member=false}}
         }
-        if(member)fs.setDoc(fs.doc(F,'profiles/'+user.uid),{name:user.displayName||String(user.email||'').split('@')[0],email:''},{merge:true}).catch(()=>{});
+        if(member)fs.setDoc(fs.doc(F,'profiles/'+user.uid),{name:user.displayName||String(user.email||'').split('@')[0],email:'',verified:!needsVerify(user)},{merge:true}).catch(()=>{});
       }
       const ctx={fs,F,A,au,user,admins,member};
       if(member)dropInvite();
       bar({state:user?'in':'out',ctx});
-      if(user&&admins&&admins.includes(user.uid)){if(!LEAGUE())importOffer(ctx);
+      if(user&&admins&&admins.includes(user.uid)&&!LEAGUE()){importOffer(ctx);
         fs.getDoc(fs.doc(F,LPS('secret/league'))).then(s=>{if(!s.exists())pwPanel(ctx,true)}).catch(()=>{})}
       return ctx;
     })().catch(e=>{console.error(e);bar({state:'err',msg:String(e.message||e)});return null});
@@ -53,13 +57,16 @@
   window.claude={async use(name){const c=await init();if(!c||!c.user||!c.member)return null;
     if(name==='db')return{doc:p=>wrapDoc(c,p),collection:p=>wrapCol(c,p)};
     if(name==='user'){const isAdm=()=>!!(c.admins&&c.admins.includes(c.user.uid));return{
-      canEdit:async()=>isAdm(),isOwner:async()=>isAdm(),id:async()=>c.user.uid,verified:async()=>!needsVerify(c.user),email:async()=>c.user.email||'',
+      canEdit:async()=>isAdm(),isOwner:async()=>isAdm(),id:async()=>c.user.uid,role:async()=>ROLE||(isAdm()?'commissioner':'coach'),verified:async()=>!needsVerify(c.user),email:async()=>c.user.email||'',
       async profiles(ids){const out={};await Promise.all(ids.map(async id=>{try{const s=await c.fs.getDoc(c.fs.doc(c.F,'profiles/'+id));out[id]={name:s.exists()?(s.data().name||''):''}}catch(e){out[id]={name:''}}}));return out}}}
     return null}};
   /* Sign in bar */
   function el(h){const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild}
   /* League data path from the page's league layer (multiple leagues); unchanged paths until the migration. */
   const LEAGUE=()=>window.B1G_LEAGUE||'';
+  /* The league's number in the address (1 for b1g-hoops-2026; later leagues use their number as their folder). */
+  const LNUM=()=>{const L=LEAGUE(),m=window.B1G_LEAGUE_NUMBERS||{};for(const k in m)if(m[k]===L)return String(k);return /^\d+$/.test(L)?L:''};
+  let ROLE='';
   const LPS=p=>{const L=LEAGUE();if(!L)return p;return 'leagues/'+L+'/'+(p==='secret/league'?'secret/invite':p)};
   /* Email and password accounts must verify their email (Google accounts are verified by Google). */
   const needsVerify=u=>!!u&&!u.emailVerified&&(u.providerData||[]).some(x=>x&&x.providerId==='password');
@@ -77,7 +84,7 @@
         const unv=needsVerify(u);const verBtn=`<button id="fbVer" style="${ghost}">Resend verification email</button>`;
         if(!ctx.member&&ctx.admins!==null&&unv)h=`<div id="fbBar" style="${css}"><span><strong>Verify your email first.</strong> We sent a link to ${(u.email||'').replace(/</g,'&lt;')}. Click it, then reload this page.</span>${verBtn}<button id="fbOut" style="${ghost}">Sign out</button></div>`;
         else if(!ctx.member&&ctx.admins!==null)h=`<div id="fbBar" style="${css}"><span><strong>This league is private.</strong> Enter the league password from the commissioner.</span><input id="fbCode" type="password" autocomplete="off" placeholder="League password" value="${INVITE.replace(/[&<>"]/g,'')}" style="padding:6px 8px;border-radius:6px;border:0;font:500 13px system-ui;min-width:150px"><button id="fbJoin" style="${btn}">Enter league</button><button id="fbOut" style="${ghost}">Sign out</button><span id="fbCodeMsg" style="flex-basis:100%;color:#FFC9A8;display:none"></span></div>`;
-        else h=`<div id="fbBar" style="${css}"><span>${nm}${adm?' · Commissioner':''}${unv?' · <strong>email not verified</strong>':''}</span>${unv?verBtn:''}${ctx.admins===null?`<button id="fbClaim" style="${btn}">I am the commissioner</button>`:''}${adm?`<button id="fbPw" style="${ghost}">League password</button>`:''}<button id="fbOut" style="${ghost}">Sign out</button></div>`}
+        else h=`<div id="fbBar" style="${css}"><span>${nm}${adm?' · '+({owner:'Site Owner',cocommish:'Co commissioner'}[ROLE]||'Commissioner'):''}${unv?' · <strong>email not verified</strong>':''}</span>${unv?verBtn:''}${ctx.admins===null?`<button id="fbClaim" style="${btn}">I am the commissioner</button>`:''}${adm?`<button id="fbPw" style="${ghost}">${LEAGUE()?'League members':'League password'}</button>`:''}<button id="fbOut" style="${ghost}">Sign out</button></div>`}
       b=el(h);document.body.appendChild(b);
       b.querySelector('#fbVer')?.addEventListener('click',async e=>{const t=e.currentTarget;try{await ctx.au.sendEmailVerification(ctx.user);t.textContent='Sent. Check your inbox and spam folder.';t.disabled=true}catch(er){t.textContent=(er&&er.code)==='auth/too-many-requests'?'Already sent. Try again later.':'Could not send. Try again.'}});
       b.querySelector('#fbIn')?.addEventListener('click',async()=>{const c=await init();try{await c.au.signInWithPopup(c.A,new c.au.GoogleAuthProvider())}catch(e){alert('Sign in failed: '+e.message)}});
@@ -87,10 +94,12 @@
       if(jb){const inp=b.querySelector('#fbCode'),m=b.querySelector('#fbCodeMsg');
         const tryJoin=async()=>{const code=(inp.value||'').trim().toLowerCase();if(!code){inp.focus();return}
           jb.disabled=true;jb.textContent='Checking…';
-          try{await ctx.fs.setDoc(ctx.fs.doc(ctx.F,LPS('members/'+ctx.user.uid)),{code,name:ctx.user.displayName||ctx.user.email||'',email:ctx.user.email||'',ts:Date.now()});dropInvite();location.reload()}
+          try{await ctx.fs.setDoc(ctx.fs.doc(ctx.F,LPS('members/'+ctx.user.uid)),{code,name:ctx.user.displayName||ctx.user.email||'',email:ctx.user.email||'',ts:Date.now()});
+            if(LEAGUE()){try{await ctx.fs.setDoc(ctx.fs.doc(ctx.F,'users/'+ctx.user.uid),{leagues:{[LEAGUE()]:{num:LNUM(),at:Date.now()}}},{merge:true})}catch(e){}}
+            dropInvite();location.reload()}
           catch(e){m.style.display='block';m.textContent='That password is not right. Check with the commissioner and try again.';jb.disabled=false;jb.textContent='Enter league'}};
         jb.addEventListener('click',tryJoin);inp.addEventListener('keydown',e=>{if(e.key==='Enter')tryJoin()});if(INVITE)setTimeout(tryJoin,0)}
-      b.querySelector('#fbPw')?.addEventListener('click',()=>pwPanel(ctx));
+      b.querySelector('#fbPw')?.addEventListener('click',()=>{if(LEAGUE()&&window.B1G_OPEN_MEMBERS)window.B1G_OPEN_MEMBERS();else pwPanel(ctx)});
       b.querySelector('#fbClaim')?.addEventListener('click',async()=>{if(!confirm('Make this account the league commissioner? Only the first person can do this.'))return;try{await ctx.fs.setDoc(ctx.fs.doc(ctx.F,'meta/admins'),{uids:[ctx.user.uid]});location.reload()}catch(e){alert('Could not set commissioner: '+e.message)}});
     };
     if(document.body)go();else document.addEventListener('DOMContentLoaded',go);
