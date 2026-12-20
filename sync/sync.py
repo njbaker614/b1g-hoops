@@ -917,12 +917,12 @@ def covers_injuries(html, base, last_played, today, prev):
 
 # ---------------------------------------------------------------- main
 def list_leagues(db):
-    """Every league in the league layout, league 1 first (by league number)."""
+    """Every league in the league layout, league 1 first (by league number; the test league 0 last)."""
     out = []
     for d in db.collection('leagues').stream():
         READS[0] += 1
         num = str((d.to_dict() or {}).get('number') or '')
-        out.append((int(num) if num.isdigit() else 10 ** 6, d.id))
+        out.append((int(num) if num.isdigit() and int(num) > 0 else 10 ** 6, d.id))  # test league 0 runs last
     return [L for _, L in sorted(out)]
 
 

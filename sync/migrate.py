@@ -13,6 +13,8 @@ Run from GitHub: Actions, "Copy league", Run workflow, pick a mode. Modes:
   backfill  Stage 3 (Dec 20): fills in each member's team on the member record, each member's My Leagues record
             (users/<uid>), the league's number on the league record, and the next league number in site/settings.
             Only adds missing values; never changes roles or deletes.
+  testleague  creates the private test league 0 (Dec 20): only the Site Owner is a member (as commissioner);
+            refuses if league 0 already exists.
   tidy      in the NEW location only (Dec 19, asked by Nick): removes empty rosters that belong to no current team,
             and the member record of one account (--member, the first letters of its account id) if it has no team.
             The originals are not touched.
@@ -254,6 +256,8 @@ def run(db, mode, league):
         return members_report(db, league)
     if mode == 'tidy':
         return tidy(db, league, MEMBER)
+    if mode == 'testleague':
+        return create_test_league(db)
     if mode == 'backfill':
         return backfill(db, league, '1')
     legacy, unknown = read_legacy(db)
@@ -510,6 +514,34 @@ def backfill(db, league, num):
     return True
 
 
+def create_test_league(db):
+    import secrets
+    if db.document('leagues/0').get().exists:
+        log('STOPPED: league 0 already exists. Nothing written.')
+        return False
+    owners = ((db.document('site/settings').get().to_dict() or {}).get('owners')) or []
+    if not owners:
+        log('STOPPED: no Site Owner in site/settings. Nothing written.')
+        return False
+    uid = owners[0]
+    name = ((db.document(f'profiles/{uid}').get().to_dict() or {}).get('name')) or 'Site Owner'
+    now = int(dt.datetime.now().timestamp() * 1000)
+    iso = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    ud = db.document(f'users/{uid}').get().to_dict() or {}
+    items = [
+        ('leagues/0', {'name': 'B1G Test League', 'number': '0', 'season': '2026-27', 'test': True, 'createdAt': iso, 'createdBy': uid}),
+        ('leagues/0/config/main', {'name': 'B1G Test League', 'coaches': [], 'expected': 0}),
+        (f'leagues/0/members/{uid}', {'name': name, 'role': 'commissioner', 'ts': now, 'createdWithLeague': True}),
+        ('leagues/0/secret/invite', {'code': 'test' + secrets.token_hex(4), 'updatedAt': now, 'by': uid}),
+        (f'users/{uid}', {**ud, 'leagues': {**(ud.get('leagues') or {}), '0': {'num': '0', 'at': now}}}),
+    ]
+    write_many(db, items)
+    for p, _ in items:
+        log(f'  created {p.replace(uid, uid[:4] + "...")}')
+    log(f'Test league 0 created with {short(name)} as its commissioner. Address: /b1g-hoops/0/home')
+    return True
+
+
 def verify(db, pl, legacy, league):
     got = read_many(db, list(pl))
     bad = []
@@ -538,7 +570,7 @@ def verify(db, pl, legacy, league):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--mode', required=True, choices=['practice', 'copy', 'catchup', 'rollback', 'members', 'tidy', 'backfill'])
+    ap.add_argument('--mode', required=True, choices=['practice', 'copy', 'catchup', 'rollback', 'members', 'tidy', 'backfill', 'testleague'])
     ap.add_argument('--league', default='b1g-hoops-2026')
     ap.add_argument('--fake', help='test: read and write this {path: data} JSON file instead of Firebase')
     ap.add_argument('--fake-out', help='test: save the fake database here afterwards')
