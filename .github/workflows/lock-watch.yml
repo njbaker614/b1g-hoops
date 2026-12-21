@@ -31,6 +31,8 @@ jobs:
         run: |
           pip install -r sync/requirements.txt
           # GitHub's Ubuntu package mirror sometimes fails for a few minutes; refresh the package list and retry
+          # The runner's Microsoft package list sometimes answers 403 and breaks every apt step; the browser does not need it
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources || true
           for i in 1 2 3; do
             sudo apt-get update -qq || true
             python -m playwright install --with-deps chromium && break
