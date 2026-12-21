@@ -951,6 +951,11 @@ def logo_check_ready(db, dry):
     """Is the logo check working? The first time, a one pixel test call confirms the key and turns the check on."""
     if LOGO['state'] is not None:
         return LOGO['state'] == 'on'
+    st = db.document('site/settings').get().to_dict() or {}
+    READS[0] += 1
+    if st.get('logoCheck') and (os.environ.get('VISION_API_KEY', '').strip() or os.environ.get('SYNC_FAKE_VISION') is not None):
+        LOGO['state'] = 'on'  # confirmed on an earlier run: no test call, so only new or changed logos use the free 1,000 a month
+        return True
     try:
         if safesearch(PIXEL) is None:
             LOGO['state'] = 'off'
@@ -961,7 +966,6 @@ def logo_check_ready(db, dry):
         log(f'Logo check: the Vision API did not work ({e}); logos left as they are.')
         return False
     LOGO['state'] = 'on'
-    st = db.document('site/settings').get().to_dict() or {}
     if not st.get('logoCheck'):
         if dry:
             log('[dry run] merge site/settings: logoCheck')
