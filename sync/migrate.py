@@ -15,6 +15,7 @@ Run from GitHub: Actions, "Copy league", Run workflow, pick a mode. Modes:
             Only adds missing values; never changes roles or deletes.
   testleague  creates the private test league 0 (Dec 20): only the Site Owner is a member (as commissioner);
             refuses if league 0 already exists.
+  invites   Stage 5 (Dec 21): makes the join code record (invites/<league password>) for every league that lacks one.
   tidy      in the NEW location only (Dec 19, asked by Nick): removes empty rosters that belong to no current team,
             and the member record of one account (--member, the first letters of its account id) if it has no team.
             The originals are not touched.
@@ -256,6 +257,8 @@ def run(db, mode, league):
         return members_report(db, league)
     if mode == 'tidy':
         return tidy(db, league, MEMBER)
+    if mode == 'invites':
+        return make_invites(db)
     if mode == 'testleague':
         return create_test_league(db)
     if mode == 'backfill':
@@ -542,6 +545,31 @@ def create_test_league(db):
     return True
 
 
+def make_invites(db):
+    n = 0
+    for d in db.collection('leagues').stream():
+        L, info = d.id, d.to_dict() or {}
+        sec = db.document(f'leagues/{L}/secret/invite').get().to_dict() or {}
+        orig = str(sec.get('code') or '').strip()
+        code = orig.lower()
+        if not code:
+            log(f'  league {L}: no league password yet, skipped')
+            continue
+        num = str(info.get('number') or ('1' if L == 'b1g-hoops-2026' else L))
+        cur = db.document(f'invites/{code}').get().to_dict()
+        if cur and cur.get('league') != L:
+            log(f'  league {L}: its password is also used by league {cur.get("league")}; change one of them')
+            continue
+        if cur:
+            log(f'  league {L}: join code record already there')
+            continue
+        db.document(f'invites/{code}').set({'league': L, 'num': num, 'code': orig})
+        n += 1
+        log(f'  league {L}: join code record made (league number {num})')
+    log(f'Join codes: {n} records made.')
+    return True
+
+
 def verify(db, pl, legacy, league):
     got = read_many(db, list(pl))
     bad = []
@@ -570,7 +598,7 @@ def verify(db, pl, legacy, league):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--mode', required=True, choices=['practice', 'copy', 'catchup', 'rollback', 'members', 'tidy', 'backfill', 'testleague'])
+    ap.add_argument('--mode', required=True, choices=['practice', 'copy', 'catchup', 'rollback', 'members', 'tidy', 'backfill', 'testleague', 'invites'])
     ap.add_argument('--league', default='b1g-hoops-2026')
     ap.add_argument('--fake', help='test: read and write this {path: data} JSON file instead of Firebase')
     ap.add_argument('--fake-out', help='test: save the fake database here afterwards')
