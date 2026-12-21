@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 20, 2026",
- "updatedAt": "2026-12-20T11:37:55Z",
+ "asOf": "Dec 21, 2026",
+ "updatedAt": "2026-12-21T11:38:23Z",
  "players": {
   "eric-reibe-usc": {
    "s": "O",
@@ -26,7 +26,7 @@
   "jasper-johnson-ore": {
    "s": "O",
    "note": "Wrist injury, interim coach Tony Stubblefield says he will miss an extended stretch; out Dec 5 vs USC.",
-   "src": "Yahoo Sports, box scores",
+   "src": "Yahoo Sports, Covers, box scores",
    "ts": 1796470648608
   },
   "luke-mceldon-nu": {
@@ -50,12 +50,6 @@
    "src": "Covers, BVM Sports",
    "ts": 1797593887283
   },
-  "wesley-yates-iii-uw": {
-   "s": "D",
-   "note": "Calf injury, has not played since Nov 19 and has no timetable to return.",
-   "src": "Covers, box scores",
-   "ts": 1797593887283
-  },
   "jacob-lanier-neb": {
    "s": "O",
    "note": "Sprained right MCL suffered Nov 25 vs Southern, expected out six to eight weeks.",
@@ -63,10 +57,10 @@
    "ts": 1796557036988
   },
   "jesse-mcculloch-msu": {
-   "s": "O",
-   "note": "MCL sprain suffered early December, expected to miss two to three weeks.",
-   "src": "Covers, box scores",
-   "ts": 1797593887283
+   "s": "D",
+   "note": "Sprained left MCL, back in limited practice but missed the Dec 19 game vs Gonzaga; no set return date.",
+   "src": "Covers, Sports Illustrated (Spartans), box scores",
+   "ts": 1797853103919
   },
   "moustapha-thiam-mich": {
    "s": "D",
@@ -86,24 +80,6 @@
    "src": "Covers, box scores",
    "ts": 1797593887283
   },
-  "jalen-cox-usc": {
-   "s": "D",
-   "note": "Undisclosed injury, missed the Dec 13 game; listed questionable with no return date.",
-   "src": "Covers, box scores",
-   "ts": 1797593887283
-  },
-  "justin-pippen-osu": {
-   "s": "D",
-   "note": "Illness, ruled out of the Dec 15 game vs Stony Brook; status for the next game not yet reported.",
-   "src": "Land-Grant Holy Land, Fox Sports, box scores",
-   "ts": 1797507452762
-  },
-  "bishop-boswell-md": {
-   "s": "D",
-   "note": "Missed the Dec 15 game vs Morgan State after playing Dec 9 vs Michigan State; no reason reported.",
-   "src": "Box scores, UMTerps recap",
-   "ts": 1797507452762
-  },
   "lino-mark-rut": {
    "s": "D",
    "note": "Illness, missed the Dec 16 game; status for the next game not yet reported.",
@@ -113,12 +89,6 @@
   "jake-west-nu": {
    "s": "D",
    "note": "Missed the Dec 16 game after playing Dec 12; no reason reported.",
-   "src": "Box scores",
-   "ts": 1797593887283
-  },
-  "josh-ojianwuna-osu": {
-   "s": "D",
-   "note": "Missed the Dec 15 game vs Stony Brook after playing Dec 12; no reason reported.",
    "src": "Box scores",
    "ts": 1797593887283
   },
@@ -151,6 +121,30 @@
    "note": "Missed the Dec 17 game after playing Dec 13; no reason reported.",
    "src": "Box scores",
    "ts": 1797680273858
+  },
+  "rodney-rice-usc": {
+   "s": "D",
+   "note": "Missed the Dec 19 game vs Jacksonville after playing Dec 13; no reason reported.",
+   "src": "Box scores",
+   "ts": 1797853103919
+  },
+  "trent-perry-ucla": {
+   "s": "D",
+   "note": "Missed the Dec 19 game vs Quinnipiac after playing Dec 13; no reason reported.",
+   "src": "Box scores",
+   "ts": 1797853103919
+  },
+  "ivan-juric-psu": {
+   "s": "D",
+   "note": "Missed the Dec 19 game vs Lafayette after playing Dec 16; no reason reported.",
+   "src": "Box scores",
+   "ts": 1797853103919
+  },
+  "jasir-rencher-uw": {
+   "s": "D",
+   "note": "Missed the Dec 19 game vs Baylor after playing Dec 13; no reason reported.",
+   "src": "Box scores",
+   "ts": 1797853103919
   }
  }
 }
