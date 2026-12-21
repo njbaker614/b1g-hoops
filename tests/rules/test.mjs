@@ -24,6 +24,7 @@ const seed = {
   [`${L}/rosters/cteam2`]: { starters: [] }, [`${L}/logos/j_coach1`]: { url: 'a', locked: false }, [`${L}/logos/cteam2`]: { url: 'a', locked: true },
   [`${L}/logolog/a`]: { by: 'x' },
   'leagues/other/config/main': { name: 'Other' }, 'leagues/other/members/zed': { role: 'commissioner' },
+  [`${L}/secret/commish`]: { code: 'boss-invite' }, 'invites/hoops': { league: 'b1g-hoops-2026' }, 'site/announcement': { text: 'hi' },
 };
 await env.withSecurityRulesDisabled(async c => { const f = c.firestore(); for (const [p, v] of Object.entries(seed)) await setDoc(doc(f, p), v); });
 
@@ -125,6 +126,38 @@ await t('signed out reads nothing (league)', false, rd(anon, `${L}/config/main`)
 await t('signed out reads nothing (feed)', false, rd(anon, 'feed/curstats'));
 await t('old commissioner list does not reach the new layout', false, wr(oldadmin, `${L}/config/main`, { name: 'X' }));
 await t('old commissioner list cannot read the new password', false, rd(oldadmin, `${L}/secret/invite`));
+
+// ---- Stage 5 (Dec 21)
+await t('coach logo cannot mark itself checked', false, wr(coach1, `${L}/logos/j_coach1`, { url: 'b', locked: false, ok: true }));
+await t('coach logo saves unchecked', true, wr(coach1, `${L}/logos/j_coach1`, { url: 'c', locked: false }));
+await t('commissioner invite with the right code makes a commissioner', true, wr(g('newboss'), `${L}/members/newboss`, { role: 'commissioner', code: 'boss-invite' }));
+await t('commissioner invite with a wrong code fails', false, wr(g('newboss2'), `${L}/members/newboss2`, { role: 'commissioner', code: 'nope' }));
+await t('commissioner invite needs a verified email', false, wr(g('newboss3', false), `${L}/members/newboss3`, { role: 'commissioner', code: 'boss-invite' }));
+await t('a coach uses the commissioner invite to become commissioner', true, wr(coach2, `${L}/members/coach2`, { code: 'boss-invite', role: 'commissioner', cid: 'cteam2' }));
+await t('code lookup: get one code', true, rd(stranger, 'invites/hoops'));
+await t('code lookup: cannot list codes', false, ls(stranger, 'invites'));
+await t('commissioner adds a code for his league', true, wr(boss, 'invites/newcode1', { league: 'b1g-hoops-2026' }));
+await t('cannot add a code for another league', false, wr(boss, 'invites/newcode2', { league: 'other' }));
+await t('cannot take over a code already in use', false, wr(zed, 'invites/hoops', { league: 'other' }));
+await t('coach cannot add a code', false, wr(coach1, 'invites/newcode3', { league: 'b1g-hoops-2026' }));
+await t('site announcement readable when signed in', true, rd(coach1, 'site/announcement'));
+await t('only the site owner posts a site announcement', false, wr(kay, 'site/announcement', { text: 'x' }));
+await t('site owner posts a site announcement', true, wr(nick, 'site/announcement', { text: 'Update tonight' }));
+await t('co commissioner posts a league announcement', true, wr(kay, `${L}/announcements/current`, { text: 'Draft Friday' }));
+await t('coach reads the league announcement', true, rd(coach1, `${L}/announcements/current`));
+await t('coach cannot post a league announcement', false, wr(coach1, `${L}/announcements/current`, { text: 'x' }));
+await t('nobody but the site owner creates a league while creating is off', false, wr(g('maker'), 'leagues/7', { name: 'M', createdBy: 'maker' }));
+await t('site owner archives a league', true, wr(nick, 'leagues/other', { name: 'Other', archived: true }));
+await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'site/settings'), { owners: ['nick'], allowAnyoneToCreate: true, nextLeague: 3 }); });
+await t('with creating on: a verified account creates a league', true, wr(g('maker'), 'leagues/3', { name: 'Maker League', createdBy: 'maker', number: '3' }));
+await t('with creating on: takes the next number', true, setDoc(doc(g('maker'), 'site/settings'), { owners: ['nick'], allowAnyoneToCreate: true, nextLeague: 4 }));
+await t('with creating on: cannot change anything else in site settings', false, setDoc(doc(g('maker'), 'site/settings'), { owners: ['maker'], allowAnyoneToCreate: true, nextLeague: 5 }));
+await t('with creating on: creator becomes its commissioner', true, wr(g('maker'), 'leagues/3/members/maker', { role: 'commissioner', name: 'M' }));
+await t('with creating on: creator sets up the league', true, wr(g('maker'), 'leagues/3/config/main', { name: 'Maker League' }));
+await t('with creating on: someone else cannot claim that league', false, wr(g('other9'), 'leagues/3/members/other9', { role: 'commissioner' }));
+await t('with creating on: unverified email cannot create', false, wr(g('maker2', false), 'leagues/4', { name: 'X', createdBy: 'maker2' }));
+await t('with creating on: cannot create someone else\'s league', false, wr(g('maker3'), 'leagues/5', { name: 'X', createdBy: 'nick' }));
+await t('with creating on: cannot create a test league', false, wr(g('maker4'), 'leagues/6', { name: 'X', createdBy: 'maker4', test: true }));
 
 // ---- original layout
 if (!cleanup) {

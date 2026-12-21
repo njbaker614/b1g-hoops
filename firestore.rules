@@ -30,6 +30,13 @@ service cloud.firestore {
     function commish(L) { return signedIn() && (isOwner() || myRoleIs(L, ['commissioner', 'cocommish'])); }
     function headCommish(L) { return signedIn() && (isOwner() || myRoleIs(L, ['commissioner'])); }
     function siteOwnerUid(uid) { return exists(siteDoc()) && uid in get(siteDoc()).data.owners; }
+    // Stage 5 (Dec 21): the Site Owner creates leagues; with "Allow anyone to create a league" on, any verified
+    // account can create one and run it as its commissioner.
+    function anyoneCreates() { return exists(siteDoc()) && get(siteDoc()).data.get('allowAnyoneToCreate', false) == true; }
+    function leagueDoc(L) { return /databases/$(database)/documents/leagues/$(L); }
+    function createdBy(L) { return exists(leagueDoc(L)) && get(leagueDoc(L)).data.get('createdBy', '') == request.auth.uid; }
+    function commishInv(L) { return /databases/$(database)/documents/leagues/$(L)/secret/commish; }
+    function commishCode(L) { return exists(commishInv(L)) && request.resource.data.get('code', '') == get(commishInv(L)).data.code; }
     function invDoc(L) { return /databases/$(database)/documents/leagues/$(L)/secret/invite; }
     function linksDoc(L) { return /databases/$(database)/documents/leagues/$(L)/config/links; }
     function ownsTeamIn(L, cid) { return cid == 'j_' + request.auth.uid
@@ -38,6 +45,21 @@ service cloud.firestore {
     match /site/settings {
       allow read: if signedIn();
       allow write: if isOwner();
+      // someone creating a league (when allowed) takes the next league number
+      allow update: if anyoneCreates() && verified()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nextLeague'])
+                    && request.resource.data.nextLeague == resource.data.get('nextLeague', 1) + 1;
+    }
+    // A note from the Site Owner shown in every league.
+    match /site/announcement {
+      allow read: if signedIn();
+      allow write: if isOwner();
+    }
+    // Join with a code: invites/{league password} says which league it opens. Readable one code at a time only.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && commish(request.resource.data.league);
+      allow delete: if signedIn() && commish(resource.data.league);
     }
     match /feed/{d} {
       allow read: if signedIn();
@@ -64,6 +86,8 @@ service cloud.firestore {
       allow read: if inLeague(L);
       allow list: if isOwner();
       allow write: if isOwner();
+      allow create: if anyoneCreates() && verified() && request.resource.data.get('createdBy', '') == request.auth.uid
+                    && request.resource.data.get('archived', false) == false && request.resource.data.get('test', false) == false;
     }
     // League data: members read; commissioners (and the Site Owner) write. Password, member list and the
     // copy record are handled below.
@@ -94,6 +118,12 @@ service cloud.firestore {
       allow create: if signedIn() && request.auth.uid == uid && verified() && exists(invDoc(L))
                     && request.resource.data.code == get(invDoc(L)).data.code
                     && request.resource.data.get('role', 'coach') == 'coach';
+      // the commissioner invite link (Stage 5): joins, or turns a member into, the league's commissioner
+      allow create, update: if signedIn() && request.auth.uid == uid && verified()
+                            && request.resource.data.get('role', '') == 'commissioner' && commishCode(L);
+      // whoever created a league (when anyone may create) is its first commissioner
+      allow create: if signedIn() && request.auth.uid == uid && verified() && createdBy(L)
+                    && request.resource.data.get('role', '') == 'commissioner';
       allow create, update, delete: if isOwner() || (headCommish(L) && !siteOwnerUid(uid));
       allow create: if commish(L) && request.resource.data.get('role', 'coach') == 'coach';
       allow update: if commish(L) && resource.data.get('role', 'coach') == 'coach'
@@ -116,6 +146,7 @@ service cloud.firestore {
       allow create, update: if inLeague(L) && ownsTeamIn(L, cid)
                             && !(resource != null && resource.data.get('locked', false) == true)
                             && request.resource.data.get('locked', false) == false
+                            && request.resource.data.get('ok', false) == false
                             && request.resource.data.get('url', '') is string
                             && request.resource.data.get('url', '').size() < 700000;
     }
