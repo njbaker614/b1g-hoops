@@ -128,6 +128,7 @@ await t('old commissioner list does not reach the new layout', false, wr(oldadmi
 await t('old commissioner list cannot read the new password', false, rd(oldadmin, `${L}/secret/invite`));
 
 // ---- Stage 5 (Dec 21)
+await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), `${L}/members/coach1`), { code: 'hoops', role: 'coach' }); }); // coach1 left in an earlier check
 await t('coach logo cannot mark itself checked', false, wr(coach1, `${L}/logos/j_coach1`, { url: 'b', locked: false, ok: true }));
 await t('coach logo saves unchecked', true, wr(coach1, `${L}/logos/j_coach1`, { url: 'c', locked: false }));
 await t('commissioner invite with the right code makes a commissioner', true, wr(g('newboss'), `${L}/members/newboss`, { role: 'commissioner', code: 'boss-invite' }));

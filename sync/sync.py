@@ -23,7 +23,7 @@ Lock watch (--lock-watch MINUTES, run by .github/workflows/lock-watch.yml): if a
 within MINUTES, waits until that tip, reloads the league and records the round's lineups right away,
 so the lock is saved within seconds of the tip instead of at the next hourly run.
 """
-import argparse, datetime as dt, io, json, os, re, sys, time, unicodedata, urllib.request
+import argparse, datetime as dt, io, json, os, re, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -917,11 +917,102 @@ def covers_injuries(html, base, last_played, today, prev):
 
 
 # ---------------------------------------------------------------- main
+# ------------------------------------------------ automatic logo check (Stage 5, Dec 21)
+# New or changed team logos are checked with Google Cloud Vision SafeSearch (VISION_API_KEY secret). A logo that is
+# likely adult, violent or racy is removed; others are marked ok, and the site shows a logo to other members only once
+# it is ok (site/settings.logoCheck turns that on after the key first works).
+LIKELY = {'LIKELY', 'VERY_LIKELY'}
+LOGO = {'state': None}  # None not tried, 'on' key works, 'off' no key, 'error'
+PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+
+
+def safesearch(b64):
+    fake = os.environ.get('SYNC_FAKE_VISION')
+    if fake is not None:  # testing: images whose data contains this text count as adult
+        return {'adult': 'VERY_LIKELY' if fake and fake in b64 else 'VERY_UNLIKELY', 'violence': 'UNLIKELY', 'racy': 'UNLIKELY'}
+    key = os.environ.get('VISION_API_KEY', '').strip()
+    if not key:
+        return None
+    body = json.dumps({'requests': [{'image': {'content': b64}, 'features': [{'type': 'SAFE_SEARCH_DETECTION'}]}]}).encode()
+    req = urllib.request.Request('https://vision.googleapis.com/v1/images:annotate?key=' + urllib.parse.quote(key), data=body,
+                                 headers={'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            out = json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f'Vision API HTTP {e.code}: {e.read().decode(errors="replace")[:200]}')
+    res = (out.get('responses') or [{}])[0]
+    if 'error' in res:
+        raise RuntimeError(res['error'].get('message', 'Vision API error'))
+    return res.get('safeSearchAnnotation') or {}
+
+
+def logo_check_ready(db, dry):
+    """Is the logo check working? The first time, a one pixel test call confirms the key and turns the check on."""
+    if LOGO['state'] is not None:
+        return LOGO['state'] == 'on'
+    try:
+        if safesearch(PIXEL) is None:
+            LOGO['state'] = 'off'
+            log('Logo check: not set up yet (VISION_API_KEY secret missing), so logos show as before.')
+            return False
+    except Exception as e:
+        LOGO['state'] = 'error'
+        log(f'Logo check: the Vision API did not work ({e}); logos left as they are.')
+        return False
+    LOGO['state'] = 'on'
+    st = db.document('site/settings').get().to_dict() or {}
+    if not st.get('logoCheck'):
+        if dry:
+            log('[dry run] merge site/settings: logoCheck')
+        else:
+            db.document('site/settings').set({'logoCheck': True, 'logoCheckSince': dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}, merge=True)
+        log('Logo check: switched on (Google SafeSearch).')
+    return True
+
+
+def check_logos(db, league, dry, pre):
+    """Check this league's logos that changed since their last check."""
+    if db is None or not LAYOUT or not logo_check_ready(db, dry):
+        return
+    iso = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    for snap in db.collection(f'leagues/{league}/logos').stream():
+        READS[0] += 1
+        a = snap.to_dict() or {}
+        url = a.get('url') or ''
+        if not url.startswith('data:image/') or ',' not in url or (a.get('ok') is True and a.get('okAt') == a.get('at')):
+            continue
+        try:
+            ss = safesearch(url.split(',', 1)[1])
+        except Exception as e:
+            log(f'{pre}Logo check for team {snap.id}: could not check ({e}); will try again next run.')
+            continue
+        bad = [k for k in ('adult', 'violence', 'racy') if ss.get(k) in LIKELY]
+        upd = ({'url': '', 'ok': False, 'removed': {'at': iso, 'reason': 'automatic check', 'flags': bad, 'by': a.get('by', '')}}
+               if bad else {'ok': True, 'okAt': a.get('at'), 'checkedAt': iso, 'check': {k: ss.get(k, '') for k in ('adult', 'violence', 'racy')}})
+        path = f'leagues/{league}/logos/{snap.id}'
+        if dry:
+            log(f'[dry run] merge {path}: ' + ', '.join(upd))
+        else:
+            ref = db.document(path)
+            try:  # only if the logo has not changed since it was read (a new upload gets its own check)
+                ref.update(upd, option=db.write_option(last_update_time=snap.update_time))
+            except AttributeError:  # the test database
+                ref.set(upd, merge=True)
+            except Exception as e:
+                log(f'{pre}Logo check for team {snap.id}: changed while checking, will check again next run ({type(e).__name__}).')
+                continue
+        WROTE[0] += 1
+        log(f'{pre}Logo check: team {snap.id} logo ' + (f"REMOVED ({', '.join(bad)} likely)" if bad else 'ok'))
+
+
 def list_leagues(db):
     """Every league in the league layout, league 1 first (by league number; the test league 0 last)."""
     out = []
     for d in db.collection('leagues').stream():
         READS[0] += 1
+        if (d.to_dict() or {}).get('archived'):
+            continue  # archived leagues are not updated
         num = str((d.to_dict() or {}).get('number') or '')
         out.append((int(num) if num.isdigit() and int(num) > 0 else 10 ** 6, d.id))  # test league 0 runs last
     return [L for _, L in sorted(out)]
@@ -1122,6 +1213,7 @@ def main():
                 if multi and not writes:
                     log(f'{pre}nothing to change.')
                 flush(db, writes, dry, L)
+                check_logos(db, L, dry, pre)
             except Exception as e:  # one league's problem never stops the others
                 log(f'{pre}ERROR, this league was skipped this run: {type(e).__name__}: {e}')
                 if not multi:

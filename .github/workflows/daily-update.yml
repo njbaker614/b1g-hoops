@@ -42,6 +42,7 @@ jobs:
       - name: Update the league database
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          VISION_API_KEY: ${{ secrets.VISION_API_KEY }}   # automatic logo check (Google SafeSearch); optional
           B1G_LEAGUE: b1g-hoops-2026   # multiple leagues layout (remove to go back)
         run: python sync/sync.py
       - name: Save the game log
