@@ -950,7 +950,7 @@ const LNUMS=(typeof window!=='undefined'&&window.B1G_LEAGUE_NUMBERS)||{};
 const ON_FB=typeof window!=='undefined'&&!!(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey);
 const PBASE=ON_FB&&window.B1G_BASE?window.B1G_BASE:'';
 /* Site pages (not inside a league): /b1g-hoops/my-leagues. They still show under the last used league's header. */
-const SITE_VIEWS=['my-leagues'];
+const SITE_VIEWS=['my-leagues','site','join'];
 function lastLeagueNum(){try{return localStorage.getItem('b1g_last_league')||''}catch(e){return ''}}
 function numToId(n){return LNUMS[n]||String(n)}
 function idToNum(id){if(!id)return '';for(const [n,v] of Object.entries(LNUMS))if(v===id)return n;return /^\d{1,9}$/.test(id)?id:''}
@@ -981,6 +981,7 @@ function HV(v){return LEAGUE_ID?leagueHash(v):v}
 /* Go to a page of this league (in page buttons). */
 function GO(v){if(PATH_MODE){const u=leagueURL(v);if(location.pathname!==u||location.hash){history.pushState(null,'',u+location.search);onNav()}return}location.hash=HV(v)}
 normHash();
+if(typeof window!=='undefined')window.B1G_SITE_PAGE=SITE_VIEWS.includes(VIEWH().slice(1));
 /* In page links (href="#standings") go straight to the league form, so clicking the page you are on does nothing, as before. */
 if(typeof document!=='undefined')document.addEventListener('click',e=>{if(!LEAGUE_ID||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
   const a=e.target&&e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;const h=a.getAttribute('href')||'';if(h==='#'||h.startsWith('#/'))return;
@@ -1253,11 +1254,11 @@ const NAV=[
  ['Schedule',[['matchup','Matchup'],['matchups','Head to Head'],['rounds','Round Schedule'],['bracket','Playoff Bracket']]],
  ['Rosters',[['rosters','Roster Summary'],['roster-changes','Roster Changes']]],
  ['Results',[['round-results','Round Results'],['standings','Standings']]],
- ['Settings',[['profile','My Profile'],['my-leagues','My Leagues'],['commissioner','League Setup'],['scoring','Scoring Settings']]],
+ ['Settings',[['profile','My Profile'],['my-leagues','My Leagues'],['join','Join a league'],['site','Site Owner'],['commissioner','League Setup'],['scoring','Scoring Settings']]],
 ];
 function renderNav(){
   const cur0=VIEWH().slice(1);const cur={'game-log':'player-pool','team-log':'team-pool'}[cur0]||cur0; // logs open from the pools, so the pool stays highlighted
-  document.getElementById('nav').innerHTML=NAV.map(([g,items])=>`<div class="navgrp">${g?`<span class="lbl">${g}</span>`:''}${items.filter(([h])=>(!['logo-approvals','commissioner','scoring'].includes(h)||S.admin)&&(h!=='my-leagues'||MULTI)).map(([h,l])=>`<a href="#${h}"${cur===h?' aria-current="page"':''}>${l}${h==='logo-approvals'&&logoWaiting()?`<span class="navct" aria-label="${logoWaiting()} waiting">${logoWaiting()}</span>`:''}</a>`).join('')}</div>`).join('');
+  document.getElementById('nav').innerHTML=NAV.map(([g,items])=>`<div class="navgrp">${g?`<span class="lbl">${g}</span>`:''}${items.filter(([h])=>(!['logo-approvals','commissioner','scoring'].includes(h)||S.admin)&&(!['my-leagues','join','site'].includes(h)||MULTI)&&(h!=='site'||S.role==='owner')).map(([h,l])=>`<a href="#${h}"${cur===h?' aria-current="page"':''}>${l}${h==='logo-approvals'&&logoWaiting()?`<span class="navct" aria-label="${logoWaiting()} waiting">${logoWaiting()}</span>`:''}</a>`).join('')}</div>`).join('');
 }
 function dataNote(){
   if(S.dbOK===false)return `<div class="notice warn" style="margin-bottom:16px">League data (coaches, draft, rosters, results) shows once you sign in (Google or any email) and enter the league password from the commissioner (box at the bottom right). The rules, schedule and player pool are below.</div>`;
@@ -1578,7 +1579,10 @@ const LOGO_MAX=2*1024*1024,LOGO_PX=256,LOGO_RE=/^data:image\/(png|jpeg|webp);bas
 const LSUB={admin:false,own:null,ownUnsub:null};
 const canLogo=cid=>!!cid&&(S.admin||(ON_SITE&&myCid()===cid));
 function logoOf(cid){const p=(S.logoPend||{})[cid];if(myCid()===cid&&p&&p.status==='pending'&&LOGO_RE.test(p.url||''))return {url:p.url,pending:true};
-  const a=(S.logos||{})[cid];return a&&LOGO_RE.test(a.url||'')?{url:a.url,pending:false}:null}
+  const a=(S.logos||{})[cid];if(!(a&&LOGO_RE.test(a.url||'')))return null;
+  /* Automatic logo check (Stage 5): once it is on, other members see a logo after it passes; its coach and commissioners see it right away. */
+  const checked=a.ok===true&&a.okAt===a.at;if(logoCheckOn()&&!checked&&myCid()!==cid&&!S.admin)return null;
+  return {url:a.url,pending:false,checking:logoCheckOn()&&!checked}}
 function teamBadge(cid,cls=''){const c=coachById(cid)||{};const L=logoOf(cid);
   return `<span class="sava tbadge ${cls}" style="background:hsl(${hueOf((c.name||'')+(c.team||''))} 55% 38%)">${initials(c.team||c.name)}${L?`<img src="${L.url}" alt="" onerror="this.remove()">`:''}</span>`}
 function logoWaiting(){return Object.values(S.logoPend||{}).filter(p=>p&&p.status==='pending').length+(S.logoReports||[]).length}
@@ -1616,6 +1620,8 @@ function logoEditor(cid){if(S.logoEd!==cid)return '';const a=(S.logos||{})[cid]|
     <div class="s2" style="margin-top:8px">PNG, JPG or WebP up to 2 MB. It is cropped to a square from the center and shrunk to load fast. Your new logo shows to everyone as soon as you save it. The commissioner can also change or remove it.${cur?'':' Without a logo the team keeps its initials badge.'}</div></div>`}
 function logoHeadNote(cid){const own=myCid()===cid,p=(S.logoPend||{})[cid],a=(S.logos||{})[cid]||{};const bits=[];
   if(own&&p&&p.status==='pending')bits.push('<span class="spill wait">Awaiting approval</span>');
+  if((own||S.admin)&&logoOf(cid)&&logoOf(cid).checking)bits.push('<span class="spill wait" title="Others see it once the automatic check passes (within about 30 minutes)">Being checked</span>');
+  if(own&&a.removed&&!a.url)bits.push('<span class="spill wait">Your last logo was removed by the automatic check. Try a different image.</span>');
   if(canLogo(cid))bits.push(`<button class="slinkbtn" data-act="logoEdit" data-c="${esc(cid)}">${a.url||(own&&p&&p.status==='pending')?'Change logo':'Add logo'}</button>`);
   let rej='';if(own&&p&&p.status==='rejected')rej=`<div class="slogoerr" style="margin:6px 0 0">Your logo was not approved${p.reason?`: ${esc(p.reason)}`:'.'} <button class="slinkbtn" data-act="logoDismiss">Dismiss</button></div>`;
   return bits.length||rej?`<div class="slogonote">${bits.join(' ')}</div>${rej}`:''}
@@ -2097,7 +2103,7 @@ function vCommish(){
   return dataNote()+head('League Setup','League setup. Changes save for everyone viewing the league. Every step stays editable until the first draft pick.')+`${(S.draft.picks||[]).length?`<div class="notice" style="margin-bottom:16px">The draft has started, so league size, playoff teams, coaches and draft settings are locked. Season format can still change. To change them, use <strong>Reset draft</strong> at the bottom of this page, which clears all picks.</div>`:''}<div class="grid g2">
   <div class="panel"><h3>League</h3><div class="row"><label class="f" style="flex:1">League name<input id="lgN" value="${esc(S.cfg.name)}"></label><button data-act="saveName" style="align-self:flex-end">Save</button></div>
 </div>
-  ${invitePanel()}${MULTI?membersPanel():contactsPanel()}
+  ${invitePanel()}${MULTI?membersPanel()+annPanel():contactsPanel()}
   ${coachAccountsPanel()}
   ${sizePanel(started)}
   ${playoffPanel(started)}
@@ -2208,10 +2214,10 @@ let MYL_STARTED=false;
 function loadMyLeagues(){if(MYL_STARTED||!MULTI||!db||!S.me)return;MYL_STARTED=true;
   const one=async id=>{try{const [lg,me]=await Promise.all([db.doc('leagues/'+id).get(),db.doc('leagues/'+id+'/members/'+S.me).get()]);
       if(!me.exists&&S.role!=='owner')return null;const d=lg.exists?lg.data():{};const m=me.exists?me.data():{};
-      return {id,num:String(d.number||idToNum(id)||''),name:d.name||id,season:d.season||'',role:m.role||(me.exists?'coach':''),cid:m.cid||''}}catch(e){return null}};
+      return {id,num:String(d.number||idToNum(id)||''),name:d.name||id,season:d.season||'',role:m.role||(me.exists?'coach':''),cid:m.cid||'',archived:!!d.archived}}catch(e){return null}};
   db.doc('users/'+S.me).get().then(async u=>{const ids=Object.keys((u.exists&&u.data().leagues)||{});if(LEAGUE_ID&&!ids.includes(LEAGUE_ID))ids.unshift(LEAGUE_ID);
-    S.myLeagues=(await Promise.all(ids.map(one))).filter(Boolean).sort((a,b)=>(+a.num||1e9)-(+b.num||1e9));render()}).catch(()=>{S.myLeagues=[];render()});
-  if(S.role==='owner'){try{db.collection('leagues').onSnapshot(q=>{S.allLeagues=q.docs.map(x=>{const d=x.data()||{};return {id:x.id,num:String(d.number||idToNum(x.id)||''),name:d.name||x.id,season:d.season||''}}).sort((a,b)=>(+a.num||1e9)-(+b.num||1e9));render()},()=>{})}catch(e){}}}
+    S.myLeagues=(await Promise.all(ids.map(one))).filter(l=>l&&(!l.archived||l.id===LEAGUE_ID)).sort((a,b)=>(+a.num||1e9)-(+b.num||1e9));render()}).catch(()=>{S.myLeagues=[];render()});
+  if(S.role==='owner'){try{db.collection('leagues').onSnapshot(q=>{S.allLeagues=q.docs.map(x=>{const d=x.data()||{};return {id:x.id,num:String(d.number||idToNum(x.id)||''),name:d.name||x.id,season:d.season||'',archived:!!d.archived,test:!!d.test}}).sort((a,b)=>(+a.num||1e9)-(+b.num||1e9));render()},()=>{})}catch(e){}}}
 function leagueHref(l){return l.num?PBASE+l.num+'/home':''}
 function vMyLeagues(){loadMyLeagues();
   if(!MULTI)return `<h2 class="vt">My Leagues</h2><div class="panel"><p class="small">My Leagues is on the league website.</p></div>`;
@@ -2220,11 +2226,13 @@ function vMyLeagues(){loadMyLeagues();
   const all=S.role==='owner'?S.allLeagues:null;
   return `<h2 class="vt">My Leagues</h2>
   <div class="panel"><h3>Your leagues</h3>${ls?`<div class="tw"><table><thead><tr><th>#</th><th>League</th><th>Season</th><th>Your team</th><th>Your role</th><th></th></tr></thead><tbody>${ls.map(row).join('')}</tbody></table></div>`:'<p class="small muted">Loading…</p>'}
+  <p class="small" style="margin:8px 0 0"><a href="#join">Join a league with a code</a>${S.site&&S.site.allowAnyoneToCreate&&S.role!=='owner'&&S.meVerified!==false?` · <button class="ghost tiny" data-act="userCreate">Create a league</button>`:''}</p>
+  ${S.createOpen?createForm(false):''}
   <p class="tiny muted">Each league has its own address: ${esc(location.host+PBASE)}<em>number</em>/home. The league you open last is the one the plain site address opens on this device.</p></div>
   ${all?`<div class="panel"><h3>All leagues on the site <span class="tiny muted">Site Owner</span></h3><div class="tw"><table><thead><tr><th>#</th><th>League</th><th>Season</th><th></th></tr></thead><tbody>${all.map(l=>`<tr><td>${esc(l.num)}</td><td>${esc(l.name)}</td><td>${esc(l.season)}</td><td>${l.id===LEAGUE_ID?'<span class="tiny muted">Open now</span>':leagueHref(l)?`<a class="btn" href="${esc(leagueHref(l))}">Open</a>`:''}</td></tr>`).join('')}</tbody></table></div><p class="tiny muted">Creating leagues comes with the Site Owner page.</p></div>`:''}`}
 /* League switcher in the header: for people in two or more leagues, and the Site Owner. */
 function renderLeagueName(){const h=document.getElementById('lgName');if(!h)return;try{loadMyLeagues()}catch(e){}const name=S.cfg.name||'';
-  const ls=(S.role==='owner'&&S.allLeagues)||S.myLeagues||[];const show=MULTI&&(ls.length>=2||S.role==='owner');
+  const ls=((S.role==='owner'&&S.allLeagues)||S.myLeagues||[]).filter(l=>!l.archived||l.id===LEAGUE_ID);const show=MULTI&&(ls.length>=2||S.role==='owner');
   if(!show){h.textContent=name;document.getElementById('lgMenu')?.remove();return}
   h.innerHTML=`<button type="button" id="lgSwBtn" aria-haspopup="true" aria-expanded="${S.lgMenu?'true':'false'}" style="all:unset;cursor:pointer">${esc(name)} <span style="font-size:.6em;vertical-align:middle">▾</span></button>`;
   document.getElementById('lgMenu')?.remove();
@@ -2239,15 +2247,89 @@ if(typeof document!=='undefined')document.addEventListener('click',e=>{const btn
 if(typeof window!=='undefined')window.B1G_OPEN_MEMBERS=()=>{GO('#commissioner');setTimeout(()=>document.getElementById('membersPanel')?.scrollIntoView({behavior:'smooth',block:'start'}),350)};
 /* Injury tags: a tap shows the details (phones have no hover). */
 if(typeof document!=='undefined')document.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.target.closest('.inj[title]');if(!t)return;e.preventDefault();e.stopPropagation();toast(t.getAttribute('title'))},true);
-const VIEWS={'my-leagues':vMyLeagues,'profile':vProfile,'scoring':vScoring,'game-log':vGameLog,'team-log':vTeamLog,'home':vHome,'draft-board':vDraftBoard,'player-pool':vPlayerPool,'team-pool':vTeamPool,'matchup':vMatchupPage,'matchups':vMatchups,'rounds':vRounds,'bracket':vBracket,'rosters':vRosters,'roster-changes':vChanges,'round-results':vResults,'standings':vStandings,'commissioner':vCommish};
+/* ===================== Stage 5 (Dec 21): Site Owner page, Join page, announcements, logo check ===================== */
+let S5_SUB=false;
+function ensureS5Subs(){if(S5_SUB||!MULTI||!db)return;S5_SUB=true;
+  try{db.doc('site/settings').onSnapshot(s=>{S.site=s.exists?s.data():{};render()},()=>{})}catch(e){}
+  try{db.doc('site/announcement').onSnapshot(s=>{S.siteAnn=s.exists?s.data():null;render()},()=>{})}catch(e){}
+  try{db.doc(LP('announcements/current')).onSnapshot(s=>{S.lgAnn=s.exists?s.data():null;render()},()=>{})}catch(e){}}
+const logoCheckOn=()=>MULTI&&!!(S.site&&S.site.logoCheck);
+function randCode(){const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';const r=crypto.getRandomValues(new Uint8Array(10));for(const x of r)s+=a[x%a.length];return s}
+/* Announcements: the Site Owner's note shows in every league; a league's note shows in that league. Members can dismiss. */
+function annHTML(){if(!MULTI)return '';const out=[];const now=Date.now();
+  const one=(x,scope,label)=>{if(!x||!x.text||(x.until&&x.until<now))return;const k='b1g_ann_'+scope+'_'+(x.at||0);let gone=false;try{gone=localStorage.getItem(k)==='1'}catch(e){}if(gone)return;
+    out.push(`<div class="notice" style="margin-bottom:12px;display:flex;gap:10px;align-items:flex-start"><div style="flex:1"><strong>${label}</strong> ${esc(x.text)}<div class="tiny muted">${x.byName?esc(x.byName)+' · ':''}${x.at?new Date(x.at).toLocaleDateString('en-US',{month:'short',day:'numeric'}):''}</div></div><button class="ghost tiny" data-act="annHide" data-k="${k}">Dismiss</button></div>`)};
+  one(S.siteAnn,'site','From the site:');one(S.lgAnn,'lg'+LEAGUE_ID,'League announcement:');return out.join('')}
+function annForm(site){const cur=site?S.siteAnn:S.lgAnn;const live=cur&&cur.text&&(!cur.until||cur.until>Date.now());const p=site?'sAnn':'ann';
+  return `${live?`<p class="small">Showing now until ${new Date(cur.until).toLocaleDateString('en-US',{month:'short',day:'numeric'})}: “${esc(cur.text)}”</p>`:'<p class="small muted">Nothing posted right now.</p>'}
+  <textarea id="${p}Tx" rows="3" maxlength="500" style="width:100%" placeholder="${site?'For example: Site update tonight at 9 PM, hold lineup changes for 30 minutes.':'For example: Round 3 starts Friday, set your lineups.'}">${live?esc(cur.text):''}</textarea>
+  <div class="row" style="gap:6px;margin-top:6px"><label class="f">Show for<select id="${p}Days">${[[1,'1 day'],[3,'3 days'],[7,'1 week'],[14,'2 weeks'],[30,'30 days']].map(([v,l])=>`<option value="${v}"${v===7?' selected':''}>${l}</option>`).join('')}</select></label>
+  <button class="pri" data-act="${site?'siteAnnPost':'annPost'}" style="align-self:flex-end">Post</button>${live?`<button class="ghost" data-act="${site?'siteAnnClear':'annClear'}" style="align-self:flex-end">Remove</button>`:''}</div>`}
+function annPanel(){if(!S.admin)return '';return `<div class="panel"><h3>League announcement</h3><p class="small muted" style="margin-top:0">A note at the top of every page for this league's members (they can dismiss it). Commissioners and co commissioners can post.</p>${annForm(false)}</div>`}
+/* Site Owner page */
+function ensureSiteLeagueInfo(){if(!db||S.role!=='owner')return;S.lgInfo=S.lgInfo||{};
+  for(const l of S.allLeagues||[]){if(S.lgInfo[l.id])continue;S.lgInfo[l.id]={members:null,setup:null};
+    try{db.collection('leagues/'+l.id+'/members').onSnapshot(q=>{const m={};q.docs.forEach(x=>m[x.id]=x.data()||{});S.lgInfo[l.id]={...S.lgInfo[l.id],members:m};render()},()=>{})}catch(e){}
+    db.doc('leagues/'+l.id+'/config/main').get().then(d=>{S.lgInfo[l.id]={...S.lgInfo[l.id],setup:d.exists?(d.data().coaches||[]).length:0};render()}).catch(()=>{})}}
+function createForm(owner){return `<div class="panel" style="margin-top:10px"><h4 style="margin:0 0 8px">Create a league</h4>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><label class="f" style="flex:1 1 200px">League name<input id="nlName" maxlength="60" placeholder="For example: Hoosier Hoops League"></label><label class="f">Season<input id="nlSeason" value="2026-27" maxlength="12" style="width:90px"></label>
+  ${owner?`<label class="f">Commissioner<select id="nlWho"><option value="invite">Someone else (invite link)</option><option value="me">Me</option></select></label>`:''}</div>
+  <p class="tiny muted">It gets the next league number and its own address. ${owner?'With an invite link, whoever opens it and signs in with a verified email becomes the commissioner. ':'You become its commissioner. '}You (or they) then set it up in League Setup.</p>
+  <button class="pri" data-act="siteCreate" data-owner="${owner?'1':'0'}">Create league</button></div>`}
+async function createLeague(owner){const name=((document.getElementById('nlName')||{}).value||'').trim();const season=((document.getElementById('nlSeason')||{}).value||'').trim()||'2026-27';
+  const who=owner?((document.getElementById('nlWho')||{}).value||'invite'):'me';
+  if(name.length<3){toast('Give the league a name (at least 3 characters)');return}
+  const used=(S.allLeagues||S.myLeagues||[]).map(l=>+l.num||0);let N=Math.max(2,+((S.site||{}).nextLeague)||0,...used.map(x=>x+1));
+  try{if((await db.doc('leagues/'+N).get()).exists)N++}catch(e){}
+  const L=String(N),now=Date.now(),iso=new Date().toISOString().slice(0,19)+'Z';const code=randCode();
+  await write(async()=>{
+    await db.doc('leagues/'+L).set({name,number:L,season,createdAt:iso,createdBy:S.me||''});
+    if(!owner)await db.doc('site/settings').update({nextLeague:N+1});
+    if(who==='me'||!owner)await db.doc('leagues/'+L+'/members/'+S.me).set({role:'commissioner',name:memName(S.me)||'',email:S.authEmail||'',ts:now});
+    await db.doc('leagues/'+L+'/config/main').set({name,coaches:[],expected:0});
+    await db.doc('leagues/'+L+'/secret/invite').set({code,updatedAt:now,by:S.me||''});
+    try{await db.doc('invites/'+code).set({league:L,num:L,code})}catch(e){}
+    if(who==='me'||!owner){let cur={};try{const u=await db.doc('users/'+S.me).get();if(u.exists)cur=u.data()||{}}catch(e){}
+      await db.doc('users/'+S.me).set({...cur,leagues:{...(cur.leagues||{}),[L]:{num:L,at:now}}})}
+    if(owner){await db.doc('site/settings').update({nextLeague:N+1});
+      if(who==='invite'){const cc=randCode();await db.doc('leagues/'+L+'/secret/commish').set({code:cc,at:now,by:S.me||''});S.siteInv={...(S.siteInv||{}),[L]:location.origin+PBASE+L+'/home?commish='+cc}}}
+  },`League ${L} created`);
+  S.createOpen=false;MYL_STARTED=false;loadMyLeagues();render()}
+function vSite(){
+  if(!MULTI)return head('Site Owner','')+'<div class="panel"><p class="small">The Site Owner page is on the league website.</p></div>';
+  if(S.role!=='owner')return head('Site Owner','')+'<div class="empty"><strong>Site Owner only</strong>This page is for the person who runs the site.</div>';
+  loadMyLeagues();ensureSiteLeagueInfo();const ls=S.allLeagues;
+  const row=l=>{const inf=(S.lgInfo||{})[l.id]||{};const ms=inf.members;const boss=ms?Object.entries(ms).filter(([u,m])=>m.role==='commissioner'):[];
+    const inv=(S.siteInv||{})[l.id];
+    return `<tr${l.archived?' style="opacity:.6"':''}><td>${esc(l.num)}</td><td>${esc(l.name)}${l.archived?' <span class="tiny muted">(archived)</span>':''}${l.test?' <span class="tiny muted">(test)</span>':''}</td><td>${esc(l.season||'')}</td>
+    <td>${ms?(boss.map(([u,m])=>esc(m.name||'Member')).join(', ')||'<span class="muted small">None yet</span>'):'…'}</td><td>${ms?Object.keys(ms).length:'…'}</td><td>${inf.setup==null?'…':inf.setup?inf.setup+' teams':'<span class="muted small">Not yet</span>'}</td>
+    <td style="white-space:normal;min-width:220px">${l.id===LEAGUE_ID?'<span class="tiny muted">Open now</span>':`<a class="btn" href="${esc(leagueHref(l))}">Open</a>`}
+      <button class="ghost tiny" data-act="siteInv" data-l="${esc(l.id)}" data-n="${esc(l.num)}">Commissioner invite</button>
+      <button class="ghost tiny" data-act="siteArch" data-l="${esc(l.id)}">${l.archived?'Unarchive':'Archive'}</button>
+      ${ms&&Object.keys(ms).length?`<div style="margin-top:4px"><select id="sBoss_${esc(l.id)}"><option value="">Change commissioner to…</option>${Object.entries(ms).map(([u,m])=>`<option value="${esc(u)}">${esc(m.name||'Member')}${m.role==='commissioner'?' (now)':''}</option>`).join('')}</select> <button class="ghost tiny" data-act="siteBoss" data-l="${esc(l.id)}">Change</button></div>`:''}
+      ${inv?`<div style="margin-top:4px"><input readonly value="${esc(inv)}" style="width:100%;font-size:12px" onclick="this.select()"> <button class="ghost tiny" data-act="siteCopy" data-t="${esc(inv)}">Copy link</button><div class="tiny muted">Works once. Whoever opens it and signs in with a verified email becomes the commissioner.</div></div>`:''}</td></tr>`};
+  const st=S.site||{};
+  return head('Site Owner','Every league on the site, creating leagues, and site wide settings. Only you see this page.')+
+  `<div class="panel"><h3>All leagues</h3>${ls?`<div class="tw"><table><thead><tr><th>#</th><th>League</th><th>Season</th><th>Commissioner</th><th>Members</th><th>Set up</th><th></th></tr></thead><tbody>${ls.map(row).join('')}</tbody></table></div>`:'<p class="small muted">Loading…</p>'}
+   <p style="margin:10px 0 0"><button class="pri" data-act="siteCreateOpen">${S.createOpen?'Close':'Create a league'}</button></p>${S.createOpen?createForm(true):''}</div>
+  <div class="panel"><h3>Site settings</h3><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="sAnyone"${st.allowAnyoneToCreate?' checked':''}><span><strong>Allow anyone to create a league</strong><br><span class="small muted">When on, any signed in person with a verified email can create a league from My Leagues and runs it as its commissioner. Off by default.</span></span></label>
+   <p class="small muted" style="margin:10px 0 0">Automatic logo check (Google SafeSearch): ${st.logoCheck?'<strong>on</strong> since '+esc(String(st.logoCheckSince||'').slice(0,10))+'. New or changed logos are checked each half hour; likely adult, violent or racy ones are removed.':'<strong>off</strong>. It turns on by itself once the VISION_API_KEY secret is in GitHub.'}</p></div>
+  <div class="panel"><h3>Site announcement</h3><p class="small muted" style="margin-top:0">Shows at the top of every page in every league until it ends or is removed; members can dismiss it.</p>${annForm(true)}</div>`}
+/* Join a league with a code */
+function vJoin(){if(!MULTI)return head('Join a league','')+'<div class="panel"><p class="small">Joining works on the league website.</p></div>';
+  return head('Join a league','Enter the league password or code your commissioner gave you. It finds the league and adds you as a coach.')+
+  `<div class="panel"><div class="row" style="gap:8px"><input id="joinCode" autocomplete="off" placeholder="League password or code" value="${esc(S.joinTry||'')}" style="flex:1 1 220px"><button class="pri" data-act="joinGo">Join</button></div>
+   ${S.joinMsg?`<p class="small" style="margin:10px 0 0">${esc(S.joinMsg)}</p>`:''}
+   <p class="tiny muted" style="margin:10px 0 0">Sign in first (bottom right). Email and password accounts need a verified email. Got an invite link instead? Just open it.</p></div>`}
+const VIEWS={'my-leagues':vMyLeagues,'site':vSite,'join':vJoin,'profile':vProfile,'scoring':vScoring,'game-log':vGameLog,'team-log':vTeamLog,'home':vHome,'draft-board':vDraftBoard,'player-pool':vPlayerPool,'team-pool':vTeamPool,'matchup':vMatchupPage,'matchups':vMatchups,'rounds':vRounds,'bracket':vBracket,'rosters':vRosters,'roster-changes':vChanges,'round-results':vResults,'standings':vStandings,'commissioner':vCommish};
 function previewBar(){const c=coachById(S.preview);return `<div class="notice" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:var(--accent)"><span><strong>Previewing as ${esc(c?.team||'')} · ${esc(c?.name||'')}.</strong> This is what that coach sees. Changes you make here are not saved.</span><button data-act="previewExit">Exit preview</button></div>`}
 function startPreview(cid){S.preview=cid;S.prevArr=null;S.admin=false;S.lineupSel=null;S.rosterView=cid;S.slp=null;const w=document.getElementById('who');if(w)w.textContent='Previewing as coach';GO('#rosters');render()}
 function endPreview(){S.preview=null;S.prevArr=null;S.admin=S.realAdmin;S.lineupSel=null;const w=document.getElementById('who');if(w)w.textContent=S.admin?'Commissioner view':'';GO('#commissioner');render()}
 function render(){
-  try{ensureLogoSubs()}catch(e){}try{ensureContactSubs()}catch(e){}
+  try{ensureLogoSubs()}catch(e){}try{ensureContactSubs()}catch(e){}try{ensureS5Subs()}catch(e){}
   const key=VIEWH().slice(1);const fn=VIEWS[key]||vHome;
   const act=document.activeElement;const aid=act&&act.id;const sel=act&&act.selectionStart;
-  document.getElementById('view').innerHTML=(S.preview?previewBar():'')+(['home','rosters'].includes(key)?scBannerHTML():'')+fn();
+  document.getElementById('view').innerHTML=(S.preview?previewBar():'')+annHTML()+(['home','rosters'].includes(key)?scBannerHTML():'')+fn();
   renderLeagueName();
   renderNav();
   if(aid){const el=document.getElementById(aid);if(el){el.focus();try{if(sel!=null)el.setSelectionRange(sel,sel)}catch(e){}}}
@@ -2273,7 +2355,7 @@ V.addEventListener('click',async e=>{
   if(a==='tlBack'){const f=S.tlFrom||'team-pool';S.tlFrom=null;if(f==='rosters'){S.slp=null;S.rosterView=null;S.rvAuto=null;S.lineupSel=null;S.mv=null}GO('#'+f);return}
   if(a==='logoEdit'){const c=b.dataset.c;S.logoEd=c;S.logoDraft=null;S.logoErr='';if(b.dataset.go){S.rosterView=c;S.rvAuto=null;S.slp=null;GO('#rosters')}render();return}
   if(a==='logoClose'){S.logoEd=null;S.logoDraft=null;S.logoErr='';render();return}
-  if(a==='logoSave'){const c=S.logoEd,d=S.logoDraft;if(!c||!d)return;try{await db.doc(LP('logos/'+c)).set({url:d,by:S.me||'',at:Date.now()},{merge:true});logoLogAdd(c,'upload');if((S.logoPend||{})[c])db.doc(LP('logopending/'+c)).delete().catch(()=>{});S.logos={...(S.logos||{}),[c]:{...((S.logos||{})[c]||{}),url:d}};S.logoEd=null;S.logoDraft=null;toast('Logo saved. It now shows for the whole league.')}catch(e){console.error(e);S.logoErr='Could not save the logo. '+(String(e).includes('ermission')?'Uploads may be locked for this team, or the commissioner needs to paste the updated Firestore rules.':'Check your connection and try again.')}render();return}
+  if(a==='logoSave'){const c=S.logoEd,d=S.logoDraft;if(!c||!d)return;try{await db.doc(LP('logos/'+c)).set({url:d,by:S.me||'',at:Date.now()},{merge:true});logoLogAdd(c,'upload');if((S.logoPend||{})[c])db.doc(LP('logopending/'+c)).delete().catch(()=>{});S.logos={...(S.logos||{}),[c]:{...((S.logos||{})[c]||{}),url:d}};S.logoEd=null;S.logoDraft=null;toast(logoCheckOn()?'Logo saved. Everyone else sees it after the automatic check, within about 30 minutes.':'Logo saved. It now shows for the whole league.')}catch(e){console.error(e);S.logoErr='Could not save the logo. '+(String(e).includes('ermission')?'Uploads may be locked for this team, or the commissioner needs to paste the updated Firestore rules.':'Check your connection and try again.')}render();return}
   if(a==='logoWithdraw'){const c=S.logoEd||myCid();try{await db.doc(LP('logopending/'+c)).delete();logoLogAdd(c,'withdraw');toast('Pending logo withdrawn.')}catch(e){toast('Could not withdraw it. Try again.')}render();return}
   if(a==='logoDismiss'){const c=myCid();try{await db.doc(LP('logopending/'+c)).delete()}catch(e){}render();return}
   if(a==='logoRemove'){const c=b.dataset.c,id=b.dataset.id;if(!confirm(`Remove the logo for ${coachTeam(c)||coachName(c)}? The initials badge comes back.`))return;
@@ -2322,11 +2404,35 @@ V.addEventListener('click',async e=>{
   if(a==='memRm'){const u=b.dataset.u;const m=(S.members||{})[u];if(!m)return;
     if(!confirm(`Remove ${memName(u)} from the league? They lose access until they enter the league password again. Their team stays until you remove it in Step 4.`))return;
     await write(()=>db.doc(LP('members/'+u)).delete(),'Removed from the league');return}
-  if(a==='pwSave'){const i=document.getElementById('pwIn');const v=(i&&i.value||'').trim().toLowerCase();
+  if(a==='pwSave'){const i=document.getElementById('pwIn');const v=(i&&i.value||'').trim().toLowerCase();const old=S.joinCode;
+    if(v.length>=6&&v!==old&&MULTI){try{const ex=await db.doc('invites/'+v).get();if(ex.exists&&(ex.data()||{}).league!==LEAGUE_ID){toast('Another league already uses that password. Pick a different one.');return}
+      if(!ex.exists)await db.doc('invites/'+v).set({league:LEAGUE_ID,num:idToNum(LEAGUE_ID),code:v})}catch(e){}}
     if(v.length<6){toast('Use at least 6 characters');return}
-    await write(()=>db.doc(LP('secret/league')).set({code:v,updatedAt:Date.now(),by:S.me||''}),'League password saved');S.joinCode=v;render();return}
+    await write(()=>db.doc(LP('secret/league')).set({code:v,updatedAt:Date.now(),by:S.me||''}),'League password saved');S.joinCode=v;
+    if(MULTI&&old&&old!==v)db.doc('invites/'+old).delete().catch(()=>{});render();return}
   if(a==='poolInj'){e.preventDefault();S.poolF={...S.poolF,inj:'any',st:'',team:'',pos:'',q:''};render();return}
   if(a==='poolInjOff'){e.preventDefault();S.poolF={...S.poolF,inj:''};render();return}
+  if(a==='annHide'){try{localStorage.setItem(b.dataset.k,'1')}catch(e){}render();return}
+  if(a==='annPost'||a==='siteAnnPost'){const site=a==='siteAnnPost';const tx=(document.getElementById(site?'sAnnTx':'annTx')||{}).value||'';const days=+((document.getElementById(site?'sAnnDays':'annDays')||{}).value||7);
+    if(!tx.trim()){toast('Write the announcement first');return}if(tx.length>500){toast('Keep it under 500 characters');return}
+    const doc0={text:tx.trim(),at:Date.now(),until:Date.now()+days*864e5,by:S.me||'',byName:site?'Site Owner':memName(S.me)};
+    await write(()=>db.doc(site?'site/announcement':LP('announcements/current')).set(doc0),site?'Site announcement posted in every league':'Announcement posted');return}
+  if(a==='annClear'||a==='siteAnnClear'){const site=a==='siteAnnClear';await write(()=>db.doc(site?'site/announcement':LP('announcements/current')).delete(),'Announcement removed');return}
+  if(a==='siteCreateOpen'||a==='userCreate'){S.createOpen=!S.createOpen;render();return}
+  if(a==='siteCreate'){await createLeague(b.dataset.owner==='1');return}
+  if(a==='siteInv'){const L=b.dataset.l,n=b.dataset.n;const code=randCode();
+    await write(()=>db.doc('leagues/'+L+'/secret/commish').set({code,at:Date.now(),by:S.me||''}),'Commissioner invite link made');S.siteInv={...(S.siteInv||{}),[L]:location.origin+PBASE+n+'/home?commish='+code};render();return}
+  if(a==='siteCopy'){const t=b.dataset.t;try{await navigator.clipboard.writeText(t);toast('Link copied')}catch(e){toast('Copy the link from the box')}return}
+  if(a==='siteArch'){const L=b.dataset.l;const cur=(S.allLeagues||[]).find(x=>x.id===L);const to=!(cur&&cur.archived);
+    if(to&&!confirm('Archive this league? It disappears from My Leagues and the update jobs stop running it. Nothing is deleted; you can unarchive it here.'))return;
+    await write(()=>db.doc('leagues/'+L).update({archived:to}),to?'League archived':'League unarchived');return}
+  if(a==='siteBoss'){const L=b.dataset.l;const sel=document.getElementById('sBoss_'+L);const u=sel&&sel.value;if(!u){toast('Pick a member');return}
+    const ms=(S.lgInfo[L]||{}).members||{};if(!confirm(`Make ${ms[u]?.name||'this member'} the commissioner? The current commissioner becomes a coach (you can make them a co commissioner in League members).`))return;
+    await write(async()=>{for(const [x,m] of Object.entries(ms))if(x!==u&&m.role==='commissioner')await db.doc('leagues/'+L+'/members/'+x).update({role:'coach'});await db.doc('leagues/'+L+'/members/'+u).update({role:'commissioner'})},'Commissioner changed');return}
+  if(a==='joinGo'){const v=(document.getElementById('joinCode')||{}).value||'';S.joinTry=v;S.joinMsg='Checking…';render();
+    const r=window.B1G_JOIN?await window.B1G_JOIN(v):{err:'Joining works on the league website.'};
+    if(r.ok){S.joinMsg=r.already?'You are already in that league. Opening it…':'Joined. Opening the league…';render();location.href=PBASE+(r.num||'1')+'/home';return}
+    S.joinMsg=r.err;render();return}
   if(a==='invShare'){try{await navigator.share({title:S.cfg.name||'Fantasy league invite',text:inviteMsg()})}catch(e){}return}
   if(a==='joinCancel'){if(!db||!S.me)return;const c={...S.coachlu};delete c[S.me];S.coachlu=c;refreshNames();render();await write(()=>db.doc(LP('coachlu/'+S.me)).delete(),'Request canceled');return}
   if(a==='clearOpenSlots'){const keep=RAWCOACHES.filter(c=>S.links[c.id]);const gone=RAWCOACHES.length-keep.length;if(!gone){toast('Every coach slot is linked.');return}const ids=new Set(keep.map(c=>c.id));await saveCfg({coaches:keep,order:coachOrder().filter(x=>ids.has(x)||x.startsWith('j_'))},`Removed ${gone} unlinked coach slot${gone>1?'s':''}`);return}
@@ -2414,6 +2520,7 @@ V.addEventListener('change',async e=>{
   if(t.id==='dType'){if(db)await saveCfg({draftType:t.value},`Draft type: ${t.value==='snake'?'snake':'straight (NFL-style)'}`);return}
   if(t.id==='sGap'){const sd={...(S.sd||{}),poGap:t.value==='1'};if(sd.first)delete sd.reg;S.sd=sd;render();return}
   if(t.id==='sFirst'){const sd={...(S.sd||{}),first:+t.value};delete sd.reg;S.sd=sd;render();return}if(t.id==='sReg'){S.sd={...(S.sd||{}),reg:+t.value};render();return}
+  if(t.id==='sAnyone'){const v=t.checked;write(()=>db.doc('site/settings').update({allowAnyoneToCreate:v}),v?'Anyone with a verified email can now create a league':'Only you can create leagues');return}
   if(t.id==='pinj'){S.poolF.inj=t.value;render();return}
   if(t.id==='slpInj'){S.slp.inj=t.value;render();return}
   if(t.id==='pteam'){S.poolF.team=t.value;render()} if(t.id==='ppos'){S.poolF.pos=t.value;render()} if(t.id==='pst'){S.poolF.st=t.value;render()} if(t.id==='tptype'){S.tpType=t.value;render()}

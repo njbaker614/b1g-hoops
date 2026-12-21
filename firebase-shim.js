@@ -5,6 +5,10 @@
   const V='10.12.2';const CDN=`https://www.gstatic.com/firebasejs/${V}/`;
   let ready=null;let holdReload=false;
   const INVITE=(()=>{try{return new URLSearchParams(location.search).get('invite')||''}catch(e){return ''}})();
+  /* Commissioner invite link (Stage 5): ?commish=<code> makes the signed in person this league's commissioner. */
+  const COMMISH=(()=>{try{return new URLSearchParams(location.search).get('commish')||''}catch(e){return ''}})();
+  let COMMISH_MSG='';
+  const dropParam=k=>{try{const u=new URL(location.href);u.searchParams.delete(k);history.replaceState(null,'',u.pathname+u.search+u.hash)}catch(e){}};
   const dropInvite=()=>{try{if(INVITE){const u=new URL(location.href);u.searchParams.delete('invite');history.replaceState(null,'',u.pathname+u.search+u.hash)}}catch(e){}};
   const clean=v=>JSON.parse(JSON.stringify(v));
   function init(){
@@ -19,6 +23,15 @@
       if(needsVerify(user)){try{await user.reload()}catch(e){}}/* picks up a just clicked verification link */
       let admins=null,member=false;
       if(user){
+        if(LEAGUE()&&COMMISH&&!needsVerify(user)){
+          const md=fs.doc(F,LPS('members/'+user.uid));
+          try{let old={};try{const m=await fs.getDoc(md);if(m.exists())old=m.data()}catch(e){}
+            await fs.setDoc(md,{...old,role:'commissioner',code:COMMISH,name:old.name||user.displayName||user.email||'',email:old.email||user.email||'',ts:old.ts||Date.now()});
+            try{await fs.setDoc(fs.doc(F,'users/'+user.uid),{leagues:{[LEAGUE()]:{num:LNUM(),at:Date.now()}}},{merge:true})}catch(e){}
+            try{await fs.deleteDoc(fs.doc(F,LPS('secret/commish')))}catch(e){} /* the invite works once */
+            dropParam('commish');location.reload();return new Promise(()=>{})}
+          catch(e){COMMISH_MSG='This commissioner invite link is no longer valid. Ask the Site Owner for a new one.';dropParam('commish')}
+        }
         if(LEAGUE()){
           /* Multiple leagues: commissioner = this league's member record says so, or the Site Owner (site/settings). */
           let owner=false,role='';
@@ -54,6 +67,17 @@
     orderBy:(f,d)=>wrapCol(c,p,[...cons,c.fs.orderBy(f,d)]),limit:n=>wrapCol(c,p,[...cons,c.fs.limit(n)]),
     doc:k=>wrapDoc(c,p+'/'+k),add:v=>c.fs.addDoc(c.fs.collection(c.F,p),clean(v)),
     onSnapshot(cb,err){return c.fs.onSnapshot(c.fs.query(c.fs.collection(c.F,p),...cons),q=>cb({docs:q.docs.map(d=>({id:d.id,data:()=>d.data()})),metadata:{fromCache:false}}),e=>{console.warn(p,e);err&&err(e)})}}}
+  /* Join with a code (Stage 5): invites/<code> names the league; join it as a coach. */
+  window.B1G_JOIN=async raw=>{const c=await init();if(!c||!c.user)return {err:'Sign in first (bottom right).'};
+    if(needsVerify(c.user))return {err:'Verify your email first: click the link we sent, then reload this page.'};
+    const code=String(raw||'').trim().toLowerCase();if(!code)return {err:'Enter the league password or code.'};
+    let inv=null;try{const s=await c.fs.getDoc(c.fs.doc(c.F,'invites/'+code));if(s.exists())inv=s.data()}catch(e){return {err:'Could not look up that code. Try again.'}}
+    if(!inv||!inv.league)return {err:'No league uses that code. Check it with your commissioner.'};
+    const L=String(inv.league),num=String(inv.num||''),pw=String(inv.code||code);const md=c.fs.doc(c.F,'leagues/'+L+'/members/'+c.user.uid);
+    try{const m=await c.fs.getDoc(md);if(m.exists())return {ok:true,num,already:true}}catch(e){}
+    try{await c.fs.setDoc(md,{code:pw,name:c.user.displayName||c.user.email||'',email:c.user.email||'',ts:Date.now()});
+      try{await c.fs.setDoc(c.fs.doc(c.F,'users/'+c.user.uid),{leagues:{[L]:{num,at:Date.now()}}},{merge:true})}catch(e){}
+      return {ok:true,num}}catch(e){return {err:'That code did not work. It may have just changed; check with your commissioner.'}}};
   window.claude={async use(name){const c=await init();if(!c||!c.user||!c.member)return null;
     if(name==='db')return{doc:p=>wrapDoc(c,p),collection:p=>wrapCol(c,p)};
     if(name==='user'){const isAdm=()=>!!(c.admins&&c.admins.includes(c.user.uid));return{
@@ -83,7 +107,8 @@
         const nm=(u.displayName||u.email||'Signed in').replace(/</g,'&lt;');
         const unv=needsVerify(u);const verBtn=`<button id="fbVer" style="${ghost}">Resend verification email</button>`;
         if(!ctx.member&&ctx.admins!==null&&unv)h=`<div id="fbBar" style="${css}"><span><strong>Verify your email first.</strong> We sent a link to ${(u.email||'').replace(/</g,'&lt;')}. Click it, then reload this page.</span>${verBtn}<button id="fbOut" style="${ghost}">Sign out</button></div>`;
-        else if(!ctx.member&&ctx.admins!==null)h=`<div id="fbBar" style="${css}"><span><strong>This league is private.</strong> Enter the league password from the commissioner.</span><input id="fbCode" type="password" autocomplete="off" placeholder="League password" value="${INVITE.replace(/[&<>"]/g,'')}" style="padding:6px 8px;border-radius:6px;border:0;font:500 13px system-ui;min-width:150px"><button id="fbJoin" style="${btn}">Enter league</button><button id="fbOut" style="${ghost}">Sign out</button><span id="fbCodeMsg" style="flex-basis:100%;color:#FFC9A8;display:none"></span></div>`;
+        else if(!ctx.member&&ctx.admins!==null&&window.B1G_SITE_PAGE)h=`<div id="fbBar" style="${css}"><span>${nm}</span><button id="fbOut" style="${ghost}">Sign out</button></div>`;
+        else if(!ctx.member&&ctx.admins!==null)h=`<div id="fbBar" style="${css}"><span><strong>This league is private.</strong> Enter the league password from the commissioner.${COMMISH_MSG?' <strong>'+COMMISH_MSG+'</strong>':''}${LEAGUE()&&window.B1G_BASE?` <a href="${window.B1G_BASE}join" style="color:#fff">Joining a different league?</a>`:''}</span><input id="fbCode" type="password" autocomplete="off" placeholder="League password" value="${INVITE.replace(/[&<>"]/g,'')}" style="padding:6px 8px;border-radius:6px;border:0;font:500 13px system-ui;min-width:150px"><button id="fbJoin" style="${btn}">Enter league</button><button id="fbOut" style="${ghost}">Sign out</button><span id="fbCodeMsg" style="flex-basis:100%;color:#FFC9A8;display:none"></span></div>`;
         else h=`<div id="fbBar" style="${css}"><span>${nm}${adm?' · '+({owner:'Site Owner',cocommish:'Co commissioner'}[ROLE]||'Commissioner'):''}${unv?' · <strong>email not verified</strong>':''}</span>${unv?verBtn:''}${ctx.admins===null?`<button id="fbClaim" style="${btn}">I am the commissioner</button>`:''}${adm?`<button id="fbPw" style="${ghost}">${LEAGUE()?'League members':'League password'}</button>`:''}<button id="fbOut" style="${ghost}">Sign out</button></div>`}
       b=el(h);document.body.appendChild(b);
       b.querySelector('#fbVer')?.addEventListener('click',async e=>{const t=e.currentTarget;try{await ctx.au.sendEmailVerification(ctx.user);t.textContent='Sent. Check your inbox and spam folder.';t.disabled=true}catch(er){t.textContent=(er&&er.code)==='auth/too-many-requests'?'Already sent. Try again later.':'Could not send. Try again.'}});
