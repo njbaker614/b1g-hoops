@@ -155,6 +155,20 @@ await t('with creating on: takes the next number', true, setDoc(doc(g('maker'), 
 await t('with creating on: cannot change anything else in site settings', false, setDoc(doc(g('maker'), 'site/settings'), { owners: ['maker'], allowAnyoneToCreate: true, nextLeague: 5 }));
 await t('with creating on: creator becomes its commissioner', true, wr(g('maker'), 'leagues/3/members/maker', { role: 'commissioner', name: 'M' }));
 await t('with creating on: creator sets up the league', true, wr(g('maker'), 'leagues/3/config/main', { name: 'Maker League' }));
+await t('with creating on: creator takes a team spot', true, wr(g('maker'), 'leagues/3/coachlu/maker', { join: true, cid: 'j_maker', team: 'T' }));
+// handing a league over (Dec 22)
+await env.withSecurityRulesDisabled(async c => { const f = c.firestore(); await setDoc(doc(f, 'leagues/3/members/next'), { role: 'coach' }); await setDoc(doc(f, 'leagues/3/members/helper'), { role: 'cocommish' }); await setDoc(doc(f, 'leagues/3/secret/commish'), { code: 'c3' }); });
+await t('co commissioner cannot read the commissioner invite', false, rd(g('helper'), 'leagues/3/secret/commish'));
+await t('co commissioner cannot make a commissioner invite', false, wr(g('helper'), 'leagues/3/secret/commish', { code: 'mine' }));
+await t('co commissioner still changes the league password', true, wr(g('helper'), 'leagues/3/secret/invite', { code: 'pw3' }));
+await t('commissioner makes a commissioner invite', true, wr(g('maker'), 'leagues/3/secret/commish', { code: 'c3b' }));
+await t('co commissioner cannot hand over the league', false, wr(g('helper'), 'leagues/3/members/next', { role: 'commissioner' }));
+await t('commissioner hands the league to a coach', true, wr(g('maker'), 'leagues/3/members/next', { role: 'commissioner' }));
+await t('old commissioner steps down to co commissioner', true, wr(g('maker'), 'leagues/3/members/maker', { role: 'cocommish' }));
+await t('old commissioner cannot take the role back', false, wr(g('maker'), 'leagues/3/members/maker', { role: 'commissioner' }));
+await t('old commissioner can leave', true, deleteDoc(doc(g('maker'), 'leagues/3/members/maker')));
+await t('creator cannot rejoin as commissioner after handing over', false, wr(g('maker'), 'leagues/3/members/maker', { role: 'commissioner', name: 'M' }));
+await t('new commissioner changes roles', true, wr(g('next'), 'leagues/3/members/helper', { role: 'coach' }));
 await t('with creating on: someone else cannot claim that league', false, wr(g('other9'), 'leagues/3/members/other9', { role: 'commissioner' }));
 await t('with creating on: unverified email cannot create', false, wr(g('maker2', false), 'leagues/4', { name: 'X', createdBy: 'maker2' }));
 await t('with creating on: cannot create someone else\'s league', false, wr(g('maker3'), 'leagues/5', { name: 'X', createdBy: 'nick' }));

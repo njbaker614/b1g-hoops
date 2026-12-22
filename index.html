@@ -1844,15 +1844,15 @@ function slpRow(o){ // o:{k, slot, zone, i, edit, sel, pts, proj, act, actLab, a
     ${o.act?`<button class="sact ${o.actCls||''}" data-act="${o.act}" data-k="${esc(o.k)}" aria-label="${o.actLab}">${o.actCls==='drop'?'<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="10" height="2" rx="1" fill="currentColor"/></svg>':'<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="10" height="2" rx="1" fill="currentColor"/><rect x="5" y="1" width="2" height="10" rx="1" fill="currentColor"/></svg>'}</button>`:''}</div>`;
 }
 function nameEditor(cid){if(!S.nameEdit)return '';const c=coachById(cid);return `<div class="panel" style="margin:-4px 0 12px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="flex:1 1 160px">Coach name<input id="myCoachName" value="${esc(c?.name||'')}" maxlength="40"></label><label class="f" style="flex:1 1 160px">Team name<input id="myTeamName" value="${esc(c?.team||'')}" maxlength="40"></label><button class="pri" data-act="myNamesSave">Save</button><button class="ghost" data-act="myNamesCancel">Cancel</button></div><p class="tiny muted" style="margin:6px 0 0">Shown to the whole league. Leave coach name blank to use your sign in name.</p></div>`}
-function claimBox(){if(!db||!S.me||!S.cfg.coaches.length)return '';const mine=myCid();
+function claimBox(setup){if(!db||!S.me||(!S.cfg.coaches.length&&!MULTI))return '';const mine=myCid();if(setup&&(mine||!(S.members||{})[S.me]))return '';
   if(mine){const c=coachById(mine);return S.admin?`<div class="notice" style="margin-bottom:12px">You are the commissioner and the coach of <strong>${esc(c.team||c.name)}</strong>. Roster Summary opens on your team; you can still view and fix any team. <a class="btn ghost" href="#profile">My Profile</a>${logoWaiting()?` <a href="#logo-approvals"><strong>${logoWaiting()} logo item${logoWaiting()===1?'':'s'} waiting</strong></a>`:''}</div>`:`<div class="notice" style="margin-bottom:12px">You are signed in as the coach of <strong>${esc(c.team||c.name)}</strong>. Set your starters and bench any time; each player locks when his own game tips off; make adds and drops on this page. <a class="btn ghost" href="#profile">My Profile</a></div>`}
-  if(S.admin)return '';
-  const open=S.cfg.coaches.filter(c=>!S.links[c.id]&&!c.joined);const started=(S.draft.picks||[]).length>0;const size=leagueSize()||EXPECTED;const spots=size?size-S.cfg.coaches.length:0;
+  if(S.admin&&!setup)return '';
+  const open=S.cfg.coaches.filter(c=>!S.links[c.id]&&!c.joined);const started=(S.draft.picks||[]).length>0;const size=leagueSize()||EXPECTED||(MULTI?8:0);const spots=size?size-S.cfg.coaches.length:0;
   const mineJ=S.coachlu[S.me];if(mineJ&&mineJ.join&&!S.cfg.coaches.some(c=>c.id===mineJ.cid))return `<div class="notice warn" style="margin-bottom:12px">The league filled up before your spot was saved. Ask the commissioner to open another spot. <button class="ghost" data-act="joinCancel">Cancel my request</button></div>`;
   if(started&&!open.length)return '';if(!open.length&&spots<=0)return '';
   const acct=(S.names[S.me]||'').trim();
-  return `<div class="panel" style="margin-bottom:12px"><strong>Join the league</strong> <span class="small muted">${spots>0&&!started?`${spots} of ${size} spots still open. `:''}Name your team and you are in right away; you can set your own lineup each round and change these names later.</span>
-   ${spots>0&&!started?`<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="flex:1 1 180px">Team name<input id="joinTeam" maxlength="40" placeholder="e.g. Hoosier Hysteria"></label><label class="f" style="flex:1 1 160px">Coach name<input id="joinName" maxlength="40" value="${esc(acct)}" placeholder="Your name"></label><button class="pri" data-act="joinLeague">Join the league</button></div>`:''}
+  return `<div class="panel" style="margin-${setup?'top':'bottom'}:12px"><strong>${setup?'Take your own spot':'Join the league'}</strong> <span class="small muted">${setup?'You run this league but have no team in it. Coaching too? ':spots>0&&!started?`${spots} of ${size} spots still open. `:''}Name your team and you are in right away; you can set your own lineup each round and change these names later.</span>
+   ${spots>0&&!started?`<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="flex:1 1 180px">Team name<input id="joinTeam" maxlength="40" placeholder="e.g. Hoosier Hysteria"></label><label class="f" style="flex:1 1 160px">Coach name<input id="joinName" maxlength="40" value="${esc(acct)}" placeholder="Your name"></label><button class="pri" data-act="joinLeague">${setup?'Take my spot':'Join the league'}</button></div>`:''}
    ${open.length?`<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><span class="small">Or, if the commissioner already added you:</span><select id="claimSel">${open.map(c=>`<option value="${c.id}">${esc(c.team||c.name)} · ${esc(c.name)}</option>`).join('')}</select><button class="ghost" data-act="claimTeam">This is my team</button></div>`:''}</div>`}
 function vRosters(){
   const cs=S.cfg.coaches;if(!cs.length)return dataNote()+head('Roster Summary','')+noCoaches();
@@ -2099,7 +2099,7 @@ function invitePanel(){
   return `<div class="panel" id="invitePanel"><h3>Invite coaches</h3><p style="margin:0">${status}</p>${pw}
   <label class="f" style="margin-top:10px">Invite link<input id="invLink" readonly value="${esc(inviteLink())}" onclick="this.select()"></label>
   <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px"><button data-act="invCopyLink">Copy invite link</button><button class="ghost" data-act="invCopyMsg">Copy invite message</button>${navigator.share?'<button class="ghost" data-act="invShare">Share…</button>':''}</div>
-  <p class="muted" style="margin:8px 0 0;font-size:13px">Whoever opens the link signs in (Google or any email), gets into the league without typing the password, then picks his team name and coach name. Anyone you didn't invite can be removed with the League password button.</p></div>`}
+  <p class="muted" style="margin:8px 0 0;font-size:13px">Whoever opens the link signs in (Google or any email), gets into the league without typing the password, then picks his team name and coach name. Anyone you didn't invite can be removed ${MULTI?'under League members':'with the League password button'}.</p>${MULTI?claimBox(true):''}</div>`}
 function vCommish(){
   if(!S.admin)return dataNote()+head('League Setup','League setup and approvals.')+`<div class="empty"><strong>Commissioner only</strong>The league owner and editors manage coaches, the draft and results here. Everyone else can follow along on the other pages.</div>`;
   const cs=S.cfg.coaches;const started=(S.draft.picks||[]).length>0;const ord=coachOrder();const pl=plan(leagueSize());
@@ -2196,7 +2196,10 @@ function membersPanel(){if(!S.admin)return '';
     return f?`<a href="mailto:${esc(f)}">${esc(f)}</a> <span class="tiny muted">(sign in email)</span>`:'<span class="muted small">Not set</span>'};
   const ver=u=>{const v=memVerified(u);return v===true?'Yes':v===false?'<span style="color:var(--loss,#B3261E)">Not yet</span>':'<span class="muted small" title="Shows after their next visit">Unknown</span>'};
   const when=t=>typeof t==='number'&&t>1e11?new Date(t).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'';
-  const acts=u=>{const r=ms[u].role||'coach';if(u===S.me)return '<span class="tiny muted">You</span>';const out=[];
+  const bosses=ids.filter(u=>ms[u].role==='commissioner');const siteOwners=(S.site&&S.site.owners)||[];
+  const acts=u=>{const r=ms[u].role||'coach';if(u===S.me)return '<span class="tiny muted">You</span>'+(r==='commissioner'&&bosses.length>1?' <button class="ghost tiny" data-act="memStep">Step down to co commissioner</button>':'');const out=[];
+    if(S.role!=='owner'&&siteOwners.includes(u))return '<span class="tiny muted">Site Owner</span>';
+    if(head&&r!=='commissioner'){const ok=memVerified(u)===true;out.push(`<button class="ghost tiny" data-act="memBoss" data-u="${esc(u)}"${ok?'':' disabled title="Needs a verified email. It shows as verified after their next visit."'}>Make commissioner</button>`)}
     if(head&&r==='coach'){const ok=memVerified(u)===true;out.push(`<button class="ghost tiny" data-act="memRole" data-u="${esc(u)}" data-r="cocommish"${ok?'':' disabled title="Needs a verified email. It shows as verified after their next visit."'}>Make co commissioner</button>`)}
     if(head&&r==='cocommish')out.push(`<button class="ghost tiny" data-act="memRole" data-u="${esc(u)}" data-r="coach">Make coach</button>`);
     if(r==='coach'||(head&&r==='cocommish'))out.push(`<button class="ghost danger tiny" data-act="memRm" data-u="${esc(u)}">Remove</button>`);
@@ -2204,7 +2207,7 @@ function membersPanel(){if(!S.admin)return '';
   const pw=S.joinCode;
   return `<div class="panel" id="membersPanel"><h3>League members</h3>
   ${S.membersOK===false?'<p class="small">Could not load the member list. Paste the latest Firestore rules.</p>':`
-  <p class="small muted">Everyone who joined this league. ${head?'Only the commissioner (or the Site Owner) makes someone a co commissioner. Co commissioners run the league like the commissioner but cannot change roles; they can remove coaches.':'Co commissioners can remove coaches. Only the commissioner changes roles.'}</p>
+  <p class="small muted">Everyone who joined this league. ${head?'Whoever creates the league is its commissioner and can hand it over at any time with Make commissioner. Only the commissioner (or the Site Owner) makes someone a co commissioner. Co commissioners run the league like the commissioner but cannot change roles; they can remove coaches.':'Co commissioners can remove coaches. Only the commissioner changes roles.'}</p>
   <div class="tw"><table><thead><tr><th>Member</th><th>Team</th><th>Role</th><th>Email</th><th>Verified</th><th>Joined</th><th></th></tr></thead><tbody>
   ${ids.map(u=>{const t=memTeam(u);const r=ms[u].role||'coach';return `<tr><td>${esc(memName(u))}</td><td>${t?esc(t.team||''):'<span class="muted small">No team</span>'}</td><td>${esc(ROLE_LABEL[r]||r)}</td><td>${em(u)}</td><td>${ver(u)}</td><td class="small">${when(ms[u].ts)}</td><td>${acts(u)}</td></tr>`}).join('')}
   </tbody></table></div>`}
@@ -2276,11 +2279,13 @@ function ensureSiteLeagueInfo(){if(!db||S.role!=='owner')return;S.lgInfo=S.lgInf
     db.doc('leagues/'+l.id+'/config/main').get().then(d=>{S.lgInfo[l.id]={...S.lgInfo[l.id],setup:d.exists?(d.data().coaches||[]).length:0};render()}).catch(()=>{})}}
 function createForm(owner){return `<div class="panel" style="margin-top:10px"><h4 style="margin:0 0 8px">Create a league</h4>
   <div class="row" style="gap:8px;flex-wrap:wrap"><label class="f" style="flex:1 1 200px">League name<input id="nlName" maxlength="60" placeholder="For example: Hoosier Hoops League"></label><label class="f">Season<input id="nlSeason" value="2026-27" maxlength="12" style="width:90px"></label>
-  ${owner?`<label class="f">Commissioner<select id="nlWho"><option value="invite">Someone else (invite link)</option><option value="me">Me</option></select></label>`:''}</div>
-  <p class="tiny muted">It gets the next league number and its own address. ${owner?'With an invite link, whoever opens it and signs in with a verified email becomes the commissioner. ':'You become its commissioner. '}You (or they) then set it up in League Setup.</p>
+  ${owner?`<label class="f">Commissioner<select id="nlWho" onchange="document.getElementById('nlTeamW').style.display=this.value==='me'?'':'none'"><option value="me" selected>Me</option><option value="invite">Someone else (invite link)</option></select></label>`:''}
+  <label class="f" id="nlTeamW" style="flex:1 1 180px">Your team name<input id="nlTeam" maxlength="40" value="${esc(defaultTeam())}"></label></div>
+  <p class="tiny muted">It gets the next league number and its own address. You become its commissioner and your team fills the first spot; you can hand the league over at any time under League members. ${owner?'If you pick Someone else, whoever opens the invite link and signs in with a verified email becomes the commissioner instead. ':''}Next, set it up in League Setup.</p>
   <button class="pri" data-act="siteCreate" data-owner="${owner?'1':'0'}">Create league</button></div>`}
+function defaultTeam(){const c=myCid()&&coachById(myCid());if(c&&c.team)return c.team;const f=String(memName(S.me)||'').trim().split(/\s+/)[0];return f&&f!=='Member'?`${f}'s Team`.slice(0,40):'My Team'}
 async function createLeague(owner){const name=((document.getElementById('nlName')||{}).value||'').trim();const season=((document.getElementById('nlSeason')||{}).value||'').trim()||'2026-27';
-  const who=owner?((document.getElementById('nlWho')||{}).value||'invite'):'me';
+  const who=owner?((document.getElementById('nlWho')||{}).value||'me'):'me';const team=(((document.getElementById('nlTeam')||{}).value||'').trim()||defaultTeam()).slice(0,40);
   if(name.length<3){toast('Give the league a name (at least 3 characters)');return}
   const used=(S.allLeagues||S.myLeagues||[]).map(l=>+l.num||0);let N=Math.max(2,+((S.site||{}).nextLeague)||0,...used.map(x=>x+1));
   try{if((await db.doc('leagues/'+N).get()).exists)N++}catch(e){}
@@ -2288,8 +2293,9 @@ async function createLeague(owner){const name=((document.getElementById('nlName'
   await write(async()=>{
     await db.doc('leagues/'+L).set({name,number:L,season,createdAt:iso,createdBy:S.me||''});
     if(!owner)await db.doc('site/settings').update({nextLeague:N+1});
-    if(who==='me'||!owner)await db.doc('leagues/'+L+'/members/'+S.me).set({role:'commissioner',name:memName(S.me)||'',email:S.authEmail||'',ts:now});
+    if(who==='me'||!owner)await db.doc('leagues/'+L+'/members/'+S.me).set({role:'commissioner',name:memName(S.me)||'',email:S.authEmail||'',ts:now,cid:'j_'+S.me});
     await db.doc('leagues/'+L+'/config/main').set({name,coaches:[],expected:0});
+    if(who==='me'||!owner)await db.doc('leagues/'+L+'/coachlu/'+S.me).set({join:true,cid:'j_'+S.me,name:(memName(S.me)||'').slice(0,40),team,claimedAt:now,hist:[]});
     await db.doc('leagues/'+L+'/secret/invite').set({code,updatedAt:now,by:S.me||''});
     try{await db.doc('invites/'+code).set({league:L,num:L,code})}catch(e){}
     if(who==='me'||!owner){let cur={};try{const u=await db.doc('users/'+S.me).get();if(u.exists)cur=u.data()||{}}catch(e){}
@@ -2404,6 +2410,16 @@ V.addEventListener('click',async e=>{
     if(!['owner','commissioner'].includes(S.role)){toast('Only the commissioner changes roles');return}
     if(r==='cocommish'&&memVerified(u)!==true){toast('Needs a verified email first');return}
     await write(()=>db.doc(LP('members/'+u)).update({role:r,roleBy:S.me||'',roleAt:Date.now()}),r==='cocommish'?'Now a co commissioner':'Now a coach');return}
+  if(a==='memBoss'){const u=b.dataset.u;const ms=S.members||{};if(!ms[u])return;
+    if(!['owner','commissioner'].includes(S.role)){toast('Only the commissioner hands over the league');return}
+    if(memVerified(u)!==true){toast('Needs a verified email first');return}
+    const old=Object.keys(ms).filter(x=>x!==u&&ms[x].role==='commissioner').sort((x,y)=>(x===S.me)-(y===S.me));const meOld=old.includes(S.me);
+    if(!confirm(`Make ${memName(u)} the commissioner? ${meOld?'You become':'The current commissioner becomes'} a co commissioner: still able to run the league, but only ${memName(u)}${S.role==='owner'?' or you as Site Owner':''} can change roles or hand it over again.`))return;
+    await write(async()=>{await db.doc(LP('members/'+u)).update({role:'commissioner',roleBy:S.me||'',roleAt:Date.now()});
+      for(const x of old){try{await db.doc(LP('members/'+x)).update({role:'cocommish',roleBy:S.me||'',roleAt:Date.now()})}catch(e){if(x===S.me)throw e}}},`${memName(u)} is now the commissioner`);
+    if(meOld&&S.role!=='owner')setTimeout(()=>location.reload(),1200);return}
+  if(a==='memStep'){if(!confirm('Step down to co commissioner? You can still run the league, but the other commissioner controls roles.'))return;
+    await write(()=>db.doc(LP('members/'+S.me)).update({role:'cocommish',roleBy:S.me||'',roleAt:Date.now()}),'You are now a co commissioner');if(S.role!=='owner')setTimeout(()=>location.reload(),1200);return}
   if(a==='memRm'){const u=b.dataset.u;const m=(S.members||{})[u];if(!m)return;
     if(!confirm(`Remove ${memName(u)} from the league? They lose access until they enter the league password again. Their team stays until you remove it in Step 4.`))return;
     await write(()=>db.doc(LP('members/'+u)).delete(),'Removed from the league');return}

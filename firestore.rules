@@ -96,7 +96,9 @@ service cloud.firestore {
       allow write: if commish(L) && !(col in ['secret', 'members', '_migration']);
     }
     match /leagues/{L}/secret/{d} {
-      allow read, write: if commish(L);
+      // the league password: commissioners and co commissioners; the commissioner invite: only the commissioner
+      // (or the Site Owner), so a co commissioner cannot use it to promote himself
+      allow read, write: if headCommish(L) || (commish(L) && d != 'commish');
     }
     match /leagues/{L}/_migration/{d} {
       allow read: if isOwner();
@@ -121,8 +123,10 @@ service cloud.firestore {
       // the commissioner invite link (Stage 5): joins, or turns a member into, the league's commissioner
       allow create, update: if signedIn() && request.auth.uid == uid && verified()
                             && request.resource.data.get('role', '') == 'commissioner' && commishCode(L);
-      // whoever created a league (when anyone may create) is its first commissioner
+      // whoever created a league (when anyone may create) is its first commissioner, only while it is being created
+      // (before its setup record exists), so a league that was handed over cannot be taken back
       allow create: if signedIn() && request.auth.uid == uid && verified() && createdBy(L)
+                    && !exists(/databases/$(database)/documents/leagues/$(L)/config/main)
                     && request.resource.data.get('role', '') == 'commissioner';
       allow create, update, delete: if isOwner() || (headCommish(L) && !siteOwnerUid(uid));
       allow create: if commish(L) && request.resource.data.get('role', 'coach') == 'coach';

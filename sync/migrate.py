@@ -16,6 +16,7 @@ Run from GitHub: Actions, "Copy league", Run workflow, pick a mode. Modes:
   testleague  creates the private test league 0 (Dec 20): only the Site Owner is a member (as commissioner);
             refuses if league 0 already exists.
   invites   Stage 5 (Dec 21): makes the join code record (invites/<league password>) for every league that lacks one.
+  spot      gives the creator of one league (--target) a team spot, if he is its commissioner and has no team (Dec 22).
   tidy      in the NEW location only (Dec 19, asked by Nick): removes empty rosters that belong to no current team,
             and the member record of one account (--member, the first letters of its account id) if it has no team.
             The originals are not touched.
@@ -37,6 +38,7 @@ NEW_COLS = ['leagues', 'feed', 'site']                           # the new layou
 ADDED = ('role', 'cid')                                          # fields the copy adds to member records
 LOG = []
 MEMBER = ''
+TARGET = ''
 
 
 def log(*a):
@@ -257,6 +259,8 @@ def run(db, mode, league):
         return members_report(db, league)
     if mode == 'tidy':
         return tidy(db, league, MEMBER)
+    if mode == 'spot':
+        return creator_spot(db, TARGET)
     if mode == 'invites':
         return make_invites(db)
     if mode == 'testleague':
@@ -570,6 +574,39 @@ def make_invites(db):
     return True
 
 
+def creator_spot(db, L):
+    base = f'leagues/{L}'
+    get = lambda p: db.document(p).get().to_dict() or {}
+    uid = get(base).get('createdBy') or ''
+    m = get(f'{base}/members/{uid}') if uid else {}
+    if m.get('role') != 'commissioner':
+        log(f'STOPPED: the creator of league {L} is not its commissioner. Nothing written.')
+        return False
+    cfg, lu = get(f'{base}/config/main'), {d.id: d.to_dict() or {} for d in db.collection(f'{base}/coachlu').stream()}
+    joined = [u for u, d in lu.items() if d.get('join') and d.get('cid') == 'j_' + u]
+    if uid in joined or uid in (get(f'{base}/config/links').get('map') or {}).values():
+        log(f'League {L}: the creator already has a team. Nothing written.')
+        return True
+    if get(f'{base}/config/draft').get('picks'):
+        log(f'STOPPED: the draft in league {L} has started. Nothing written.')
+        return False
+    size, used = int(cfg.get('expected') or 0) or 8, len(cfg.get('coaches') or []) + len(joined)
+    if used >= size:
+        log(f'STOPPED: league {L} is full. Nothing written.')
+        return False
+    one = 'leagues/b1g-hoops-2026'  # his names in league 1, if he has a team there
+    cid1 = next((c for c, u in (get(f'{one}/config/links').get('map') or {}).items() if u == uid), '')
+    c1 = next((c for c in get(f'{one}/config/main').get('coaches') or [] if c.get('id') == cid1), {})
+    l1 = get(f'{one}/coachlu/{uid}')
+    name = l1.get('name') or c1.get('name') or m.get('name') or ''
+    team = l1.get('team') or c1.get('team') or ((name.split() or ['My'])[0] + "'s Team")
+    now = int(dt.datetime.now().timestamp() * 1000)
+    write_many(db, [(f'{base}/coachlu/{uid}', {**lu.get(uid, {}), 'join': True, 'cid': 'j_' + uid, 'name': name[:40], 'team': team[:40], 'claimedAt': now, 'hist': []}),
+                    (f'{base}/members/{uid}', {**m, 'cid': 'j_' + uid})])
+    log(f'League {L}: {short(name)} now has a team ({team}). {used + 1} of {size} spots filled.')
+    return True
+
+
 def verify(db, pl, legacy, league):
     got = read_many(db, list(pl))
     bad = []
@@ -598,14 +635,17 @@ def verify(db, pl, legacy, league):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--mode', required=True, choices=['practice', 'copy', 'catchup', 'rollback', 'members', 'tidy', 'backfill', 'testleague', 'invites'])
+    ap.add_argument('--mode', required=True, choices=['practice', 'copy', 'catchup', 'rollback', 'members', 'tidy', 'backfill', 'testleague', 'invites', 'spot'])
     ap.add_argument('--league', default='b1g-hoops-2026')
     ap.add_argument('--fake', help='test: read and write this {path: data} JSON file instead of Firebase')
     ap.add_argument('--fake-out', help='test: save the fake database here afterwards')
     ap.add_argument('--member', default='', help='tidy: first letters of the account id of a member to remove')
+    ap.add_argument('--target', default='', help='spot: the league id')
     a = ap.parse_args()
-    global MEMBER
-    MEMBER = a.member.strip()
+    global MEMBER, TARGET
+    MEMBER, TARGET = a.member.strip(), a.target.strip()
+    if a.mode == 'spot' and not TARGET:
+        ap.error('spot needs --target')
     db = client(a.fake)
     ok = run(db, a.mode, a.league)
     if a.fake and a.fake_out:

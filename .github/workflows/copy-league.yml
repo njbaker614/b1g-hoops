@@ -10,7 +10,12 @@ on:
         required: true
         default: practice
         type: choice
-        options: [practice, copy, catchup, rollback, members, tidy, backfill, testleague, invites]
+        options: [practice, copy, catchup, rollback, members, tidy, backfill, testleague, invites, spot]
+      target:
+        description: 'spot only: the league id, for example 2'
+        required: false
+        default: ''
+        type: string
       member:
         description: 'tidy only: first letters of the account id of a member to remove'
         required: false
@@ -38,4 +43,4 @@ jobs:
       - name: Copy league (${{ inputs.mode }})
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: python sync/migrate.py --mode "${{ inputs.mode }}" --league b1g-hoops-2026 --member "${{ inputs.member }}"
+        run: python sync/migrate.py --mode "${{ inputs.mode }}" --league b1g-hoops-2026 --member "${{ inputs.member }}" --target "${{ inputs.target }}"
