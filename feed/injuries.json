@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 23, 2026",
- "updatedAt": "2026-12-23T11:38:26Z",
+ "asOf": "Dec 24, 2026",
+ "updatedAt": "2026-12-24T11:38:05Z",
  "players": {
   "eric-reibe-usc": {
    "s": "O",
@@ -102,9 +102,9 @@
   },
   "rodney-rice-usc": {
    "s": "D",
-   "note": "Bone bruise, missed the Dec 22 game, his third absence in four games; coach gave no clear timeline.",
-   "src": "Yahoo Sports, Particle",
-   "ts": 1798025906601
+   "note": "Bone bruise in his knee, missed the Dec 22 game, his third absence in four games; coach has no timeline for his return.",
+   "src": "Yahoo Sports",
+   "ts": 1798112285224
   },
   "trent-perry-ucla": {
    "s": "D",
@@ -162,15 +162,15 @@
   },
   "alijah-arenas-usc": {
    "s": "D",
-   "note": "Undisclosed injury, missed the Dec 22 game vs Western Michigan; coach gave no clear timeline.",
-   "src": "Field Level Media, Particle",
-   "ts": 1798025906601
+   "note": "Shoulder injury, late scratch for the Dec 22 game vs Western Michigan; coach has no timeline for his return.",
+   "src": "Yahoo Sports, Heavy",
+   "ts": 1798112285224
   },
   "jaeden-mustaf-ind": {
    "s": "Q",
-   "note": "Landed awkwardly Dec 22 vs Fairleigh Dickinson and did not return; awaiting test results.",
-   "src": "Yahoo Sports, ByteWire News",
-   "ts": 1798025906601
+   "note": "Right leg injury Dec 22 vs Fairleigh Dickinson; more testing planned and coach says his availability will not be known for a little bit, next game Jan 2 vs USC.",
+   "src": "Yahoo Sports, Indiana Daily Student",
+   "ts": 1798112285224
   }
  }
 }
