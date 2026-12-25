@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 24, 2026",
- "updatedAt": "2026-12-24T11:38:05Z",
+ "asOf": "Dec 25, 2026",
+ "updatedAt": "2026-12-25T11:37:56Z",
  "players": {
   "eric-reibe-usc": {
    "s": "O",
@@ -108,9 +108,9 @@
   },
   "trent-perry-ucla": {
    "s": "D",
-   "note": "Groin injury from practice, missed the Dec 19 and Dec 22 games; day to day.",
+   "note": "Groin injury from practice, missed the Dec 19 and Dec 22 games; day to day, one outlet expects him back Dec 29 vs San Diego State.",
    "src": "UCLABruins.com, Yahoo Sports",
-   "ts": 1798025906601
+   "ts": 1798198676838
   },
   "ivan-juric-psu": {
    "s": "D",
