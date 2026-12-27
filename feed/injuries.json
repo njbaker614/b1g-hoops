@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 26, 2026",
- "updatedAt": "2026-12-26T11:38:08Z",
+ "asOf": "Dec 27, 2026",
+ "updatedAt": "2026-12-27T11:37:49Z",
  "players": {
   "eric-reibe-usc": {
    "s": "O",
@@ -108,15 +108,15 @@
   },
   "trent-perry-ucla": {
    "s": "Q",
-   "note": "Groin injury, missed the Dec 19 and Dec 22 games; listed as questionable for Dec 29 vs San Diego State, though one outlet expects him back.",
-   "src": "Predictem, Yahoo Sports",
-   "ts": 1798285088420
+   "note": "Groin injury, missed the Dec 19 and Dec 22 games but has returned to practice; coach says he hopes Perry plays Dec 29 vs San Diego State but will not rush him.",
+   "src": "Sports Illustrated (UCLA), Yahoo Sports",
+   "ts": 1798371469328
   },
   "ivan-juric-psu": {
    "s": "D",
-   "note": "Back injury, missed the Dec 19 and Dec 22 games; could return Jan 2 vs Oregon.",
-   "src": "Onward State, Daily Collegian",
-   "ts": 1798025906601
+   "note": "Back injury, missed the Dec 19 and Dec 22 games; coach could not say if he is on track to play Jan 2 vs Oregon.",
+   "src": "Onward State, Sports Illustrated (Penn State)",
+   "ts": 1798371469328
   },
   "jasir-rencher-uw": {
    "s": "D",
