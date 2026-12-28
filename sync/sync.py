@@ -599,6 +599,26 @@ def new_tips(base, sched, have, now_et):
     return add
 
 
+def fix_sites(sched, base):
+    """ESPN's feed sometimes lists a league game with home and away reversed (Feb 5, 2027 Michigan State at Illinois).
+    The league schedule decides who is home, so the feed's row is turned around, scores included."""
+    pairs = [(c, 'away' + c[4:]) for c in sched.columns if c.startswith('home_') and 'away' + c[4:] in sched.columns]
+    for g in base['games']:
+        a, h = ESPN[g['away']], ESPN[g['home']]
+        on = sched['ymd'] == g['date']
+        if (on & (sched['away_id'] == a) & (sched['home_id'] == h)).any():
+            continue
+        rev = on & (sched['away_id'] == h) & (sched['home_id'] == a)
+        if not rev.any():
+            continue
+        for x, y in pairs:
+            hv, av = sched.loc[rev, x].copy(), sched.loc[rev, y].copy()
+            sched.loc[rev, x], sched.loc[rev, y] = av, hv
+        sched.loc[rev, 'neutral_site'] = False
+        log(f"ESPN lists {gtxt(g)} with home and away reversed; using the league schedule")
+    return sched
+
+
 def match_game(sched, g):
     r = sched[(sched['ymd'] == g['date']) & (sched['away_id'] == ESPN[g['away']]) & (sched['home_id'] == ESPN[g['home']])]
     return r.iloc[0] if len(r) else None
@@ -768,7 +788,7 @@ def build_gamelog(box, sched, match, base, old):
             continue
         g = sc.loc[gid]
         k, ok = ID2K[int(x['team_id'])], int(pd.to_numeric(x['opponent_team_id'], errors='coerce') or 0)
-        home = x['home_away'] == 'home'
+        home = int(x['team_id']) == g['home_id']
         ha = 'N' if bool(g['neutral_site']) else ('H' if home else 'A')
         n = lambda c: num0(x[c])
         fp = fp_line({'pts': n('points'), 'reb': n('rebounds'), 'ast': n('assists'), 'stl': n('steals'), 'blk': n('blocks'), 'to': n('turnovers')})
@@ -1130,6 +1150,7 @@ def main():
     hub0 = Hub(state0)
     try:
         base = hub0.ev(JS_BASE)
+        fix_sites(sched, base)
         match = build_matcher(hub0, base, box)
 
         # 1. tip times
