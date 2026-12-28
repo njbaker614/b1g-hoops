@@ -899,7 +899,14 @@ function regChoices(n,gap,first){ // the last regular season round. Back to back
   return out;
 }
 /* The first round no league lineups have locked for yet (where a new league's season starts by default). */
-const NOR={t:0,v:1};function nextOpenRound(){const now=Date.now();if(now-NOR.t<60000)return NOR.v;let v=NROUNDS;for(const R of ROUNDS){try{if(lockTs(R)>now){v=R.n;break}}catch(e){}}NOR.t=now;NOR.v=v;return v}
+/* Draft deadline (Dec 28): the draft must start at least 2 hours before the first tip of the league's first round. */
+const DRAFT_LEAD=2*36e5;const draftBy=n=>lockTs(ROUNDS[n-1])-DRAFT_LEAD;
+const draftByWhy=n=>`Round ${n} starts ${fmtLock(ROUNDS[n-1])} (${T[firstGame(ROUNDS[n-1]).g.away].n} at ${T[firstGame(ROUNDS[n-1]).g.home].n})`;
+/* Stores the season's first round once a draft is scheduled or starts, so it can never slide to a later round. */
+function pinnedSeason(full){const n=leagueSize(),c=S.cfg.season;if(!full)return c&&(c.first||c.reg!=null)?null:{first:seasonFirst()};return n<2||(c&&c.reg!=null)?null:seasonDoc(seasonOpts(n,c))}
+function seasonDoc(so){return {reg:so.reg,poStart:so.poStart,poEnd:so.poEnd,poGap:so.gap,...(so.legacy?{}:{first:so.first})}}
+async function pinSeason(){const p=pinnedSeason(true);if(p&&S.admin)await saveCfg({season:p})}
+const NOR={t:0,v:1};function nextOpenRound(){const now=Date.now();if(now-NOR.t<60000)return NOR.v;let v=NROUNDS;for(const R of ROUNDS){try{if(lockTs(R)-DRAFT_LEAD>now){v=R.n;break}}catch(e){}}NOR.t=now;NOR.v=v;return v}
 /* A season saved before Dec 20 has no first round: it starts at Round 1 and keeps the original rule. */
 const seasonLegacy=sea=>!!sea&&sea.reg!=null&&!sea.first;
 const gapOK=(n,first)=>regChoices(n,true,first).length>0;
@@ -910,7 +917,7 @@ function seasonOpts(n,sea){
   return {reg,poStart:reg+st,poEnd:reg+st*pr,gap,poGap:gap,first:first||1,legacy:!first};
 }
 /* The round this league's regular season starts. */
-function seasonFirst(){const n=leagueSize();return n>=2?seasonOpts(n,S.cfg.season).first:1}
+function seasonFirst(){const n=leagueSize();if(n>=2)return seasonOpts(n,S.cfg.season).first;const c=S.cfg.season;return c&&c.first?+c.first:seasonLegacy(c)?1:nextOpenRound()}
 function roundsTxt(a){return a.length===1?`Round ${a[0]}`:`Rounds ${a.slice(0,-1).join(', ')} and ${a[a.length-1]}`}
 function poRoundsTxt(pl){return pl.gap?roundsTxt(pl.spans.map(sp=>sp[0])):rangeTxt(pl.poStart,pl.poEnd)}
 function offRounds(pl){const o=[];for(let r=pl.reg+1;r<pl.poEnd;r++)if(!pl.spans.some(sp=>r>=sp[0]&&r<=sp[1]))o.push(r);return o}
@@ -2127,10 +2134,14 @@ const fmtDraft=ts=>new Date(ts).toLocaleString('en-US',{timeZone:'America/New_Yo
 const toLocalInput=ts=>{const d=new Date(ts);const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
 function draftWhen(){const t=S.cfg.draftAt;if(!t||(S.draft.picks||[]).length)return null;return t}
 function draftSchedHTML(started){const t=S.cfg.draftAt;if(started)return t?`<p class="tiny muted" style="margin:10px 0 0">Scheduled for ${fmtDraft(t)}.</p>`:'';
-  const F=seasonFirst();const r1=lockTs(ROUNDS[F-1]);const late=t&&t>=r1;
+  const F=seasonFirst();const by=draftBy(F);const late=t&&t>by;const gone=by<=Date.now();const nx=gone?nextOpenRound():F;
   return `<div style="margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:6px"><div class="small" style="margin-bottom:6px"><strong>Draft date and time</strong>${t?` · <span style="color:${late?'var(--loss)':'var(--accent)'}">${fmtDraft(t)}</span>`:' · <span class="muted">not set</span>'}</div>
-   <div class="row" style="gap:8px;flex-wrap:wrap"><input type="date" id="draftDateIn" value="${t?toLocalInput(t).slice(0,10):''}" style="flex:1 1 150px"><select id="draftTimeIn" style="flex:0 1 130px" aria-label="Draft time">${(()=>{const cur=t?toLocalInput(t).slice(11,16):'19:00';let o='';for(let m=0;m<1440;m+=15){const hh=String(Math.floor(m/60)).padStart(2,'0'),mm=String(m%60).padStart(2,'0');const v=hh+':'+mm;const h12=(Math.floor(m/60)%12)||12;o+=`<option value="${v}"${v===cur?' selected':''}>${h12}:${mm} ${m<720?'AM':'PM'}</option>`}return o})()}</select><button data-act="saveDraftAt">${t?'Update':'Set date'}</button>${t?'<button class="ghost danger" data-act="clearDraftAt">Clear</button>':''}</div>
-   <p class="tiny muted" style="margin:6px 0 0">Times are in 15 minute steps, entered in your own time zone; everyone sees it in Eastern time on Home and the Draft Board. ${late?'<strong style="color:var(--loss)">This is after Round '+F+' lineups lock ('+fmtLock(ROUNDS[F-1])+'). Draft before then.</strong>':'Must be before Round '+F+' lineups lock: '+fmtLock(ROUNDS[F-1])+'.'}</p></div>`}
+   <div class="row" style="gap:8px;flex-wrap:wrap"><input type="date" id="draftDateIn" value="${t?toLocalInput(t).slice(0,10):''}" min="${toLocalInput(Date.now()).slice(0,10)}" max="${toLocalInput(by).slice(0,10)}"${gone?' disabled':''} onchange="limitDraftTimes(true)" style="flex:1 1 150px"><select id="draftTimeIn" style="flex:0 1 130px" aria-label="Draft time">${(()=>{const cur=t?toLocalInput(t).slice(11,16):'19:00';let o='';for(let m=0;m<1440;m+=15){const hh=String(Math.floor(m/60)).padStart(2,'0'),mm=String(m%60).padStart(2,'0');const v=hh+':'+mm;const h12=(Math.floor(m/60)%12)||12;o+=`<option value="${v}"${v===cur?' selected':''}>${h12}:${mm} ${m<720?'AM':'PM'}</option>`}return o})()}</select><button data-act="saveDraftAt"${gone?' disabled':''}>${t?'Update':'Set date'}</button>${t?'<button class="ghost danger" data-act="clearDraftAt">Clear</button>':''}</div>
+   <p class="tiny muted" style="margin:6px 0 0">Times are in 15 minute steps, entered in your own time zone; everyone sees it in Eastern time on Home and the Draft Board. ${gone?`<strong style="color:var(--loss)">It is too late to draft for Round ${F}: the latest start was ${fmtDraft(by)}. In Step 3, change Season starts to Round ${nx} or later.</strong>`:late?`<strong style="color:var(--loss)">This is too late. The draft must start by ${fmtDraft(by)}, 2 hours before the first game. ${draftByWhy(F)}.</strong>`:`The latest you can draft is <strong>${fmtDraft(by)}</strong>, 2 hours before the first game. ${draftByWhy(F)}.`}</p></div>`}
+/* Turns off the times that are in the past or too late for the chosen date. */
+function limitDraftTimes(fix){const d=document.getElementById('draftDateIn'),s=document.getElementById('draftTimeIn');if(!d||!s||!d.value)return;const by=draftBy(seasonFirst()),now=Date.now();let last=null;
+  for(const o of s.options){const ts=new Date(d.value+'T'+o.value).getTime();o.disabled=ts<now||ts>by;if(!o.disabled)last=o}
+  if(fix&&s.selectedOptions[0]&&s.selectedOptions[0].disabled&&last)s.value=last.value}
 function draftStep(started){
   const total=leagueSize()*DRN();const made=(S.draft.picks||[]).length;
   let body;
@@ -2161,13 +2172,13 @@ function seasonPanel(){
   const {q,pr,byes}=poRounds(n);const opt=(a,b,v)=>Array.from({length:b-a+1},(_,i)=>a+i).map(x=>`<option value="${x}"${x===v?' selected':''}>${x}</option>`).join('');
   const saved=seasonOpts(n,S.cfg.season);const changed=!S.cfg.season||saved.reg!==so.reg||saved.gap!==so.gap||S.cfg.season.poGap===undefined||(!so.legacy&&+S.cfg.season.first!==so.first);
   /* First round: locked once the season is under way (a round from the first round on has locked or been played). */
-  const F0=so.first;const underway=Object.keys(S.rounds||{}).some(k=>+k.slice(1)>=F0)||(()=>{try{return lockTs(ROUNDS[F0-1])<=Date.now()}catch(e){return false}})();
+  const F0=so.first;const underway=Object.keys(S.rounds||{}).some(k=>+k.slice(1)>=F0)||((S.draft.picks||[]).length>0&&(()=>{try{return lockTs(ROUNDS[F0-1])<=Date.now()}catch(e){return false}})());
   const nor=nextOpenRound();const fmax=NROUNDS-(so.gap?2:1)*pr;const fOpts=underway?[F0]:Array.from({length:Math.max(0,fmax-nor+1)},(_,i)=>nor+i);if(!fOpts.includes(F0))fOpts.unshift(F0);
   const prev={...S.cfg,season:so};const keep=S.cfg;S.cfg=prev;const pl=plan(n);S.cfg=keep;
   return `<div class="panel" style="grid-column:1/-1"><h3>Step 3 · Season format <span class="small muted" style="text-transform:none;font-family:var(--f-body)">for ${n} teams</span></h3>
    <div class="row">
     <label class="f">Playoff rounds<select id="sGap"><option value="1"${so.gap?' selected':''}${gapOK(n)?'':' disabled'}>Every other round (no overlap)</option><option value="0"${so.gap?'':' selected'}>Back to back</option></select></label>
-    <label class="f">Season starts<select id="sFirst"${underway?' disabled title="The season is under way"':''}>${fOpts.map(x=>`<option value="${x}"${x===F0?' selected':''}>Round ${x}</option>`).join('')}</select></label>
+    <label class="f">Season starts<select id="sFirst"${underway?' disabled title="The season is under way"':''}>${fOpts.map(x=>`<option value="${x}"${x===F0?' selected':''}>Round ${x}${!underway&&!(S.draft.picks||[]).length&&draftBy(x)<=Date.now()?' (draft deadline passed)':''}</option>`).join('')}</select></label>
     <label class="f">Regular season ${so.legacy?'rounds':'ends'}<select id="sReg">${regChoices(n,so.gap,so.legacy?null:so.first).map(x=>`<option value="${x}"${x===so.reg?' selected':''}>${so.legacy?x:`Round ${x} (${x-so.first+1} rounds)`}</option>`).join('')}</select></label>
     <label class="f">Playoffs start<input id="sPSv" value="Round ${so.poStart}" readonly style="width:110px"></label>
     <label class="f">Season ends<input id="sPEv" value="Round ${so.poEnd}" readonly style="width:110px"></label>
@@ -2343,7 +2354,7 @@ function render(){
   try{ensureLogoSubs()}catch(e){}try{ensureContactSubs()}catch(e){}try{ensureS5Subs()}catch(e){}
   const key=VIEWH().slice(1);const fn=VIEWS[key]||vHome;
   const act=document.activeElement;const aid=act&&act.id;const sel=act&&act.selectionStart;
-  document.getElementById('view').innerHTML=(S.preview?previewBar():'')+annHTML()+(['home','rosters'].includes(key)?scBannerHTML():'')+fn();
+  document.getElementById('view').innerHTML=(S.preview?previewBar():'')+annHTML()+(['home','rosters'].includes(key)?scBannerHTML():'')+fn();if(key==='commissioner')limitDraftTimes();
   renderLeagueName();
   renderNav();
   if(aid){const el=document.getElementById(aid);if(el){el.focus();try{if(sel!=null)el.setSelectionRange(sel,sel)}catch(e){}}}
@@ -2469,7 +2480,9 @@ V.addEventListener('click',async e=>{
   if(a==='editCoach'){S.editCoach=b.dataset.c;render();setTimeout(()=>document.getElementById('ecName')?.focus(),0);return}
   if(a==='cancelCoach'){S.editCoach=null;render();return}
   if(a==='saveCoach'){const n=document.getElementById('ecName').value.trim(),t=document.getElementById('ecTeam').value.trim();const u=S.links[b.dataset.c],d=u&&S.coachlu[u];if(d&&(d.name||d.team)&&db)await db.doc(LP('coachlu/'+u)).set({...d,name:n||'',team:t||''}).catch(()=>{});S.editCoach=null;await saveCfg({coaches:RAWCOACHES.map(c=>c.id===b.dataset.c?{...c,name:n,team:t}:c)},`Saved ${t?t+' - ':''}${n}`);return}
-  if(a==='saveDraftAt'){const dv=document.getElementById('draftDateIn')?.value,tv=document.getElementById('draftTimeIn')?.value;if(!dv||!tv){toast('Pick a date and time first.');return}const ts=new Date(dv+'T'+tv).getTime();if(new Date(ts).getMinutes()%15){toast('Pick a time on the quarter hour.');return}if(!ts){toast('That date did not work. Try again.');return}if(ts<Date.now()){toast('Pick a time in the future.');return}await saveCfg({draftAt:ts},`Draft set for ${fmtDraft(ts)}`);return}
+  if(a==='saveDraftAt'){const dv=document.getElementById('draftDateIn')?.value,tv=document.getElementById('draftTimeIn')?.value;if(!dv||!tv){toast('Pick a date and time first.');return}const ts=new Date(dv+'T'+tv).getTime();if(new Date(ts).getMinutes()%15){toast('Pick a time on the quarter hour.');return}if(!ts){toast('That date did not work. Try again.');return}if(ts<Date.now()){toast('Pick a time in the future.');return}
+    {const F=seasonFirst(),by=draftBy(F);if(ts>by){toast(by<=Date.now()?`Too late to draft for Round ${F}. Change Season starts in Step 3.`:`Too late. Draft by ${fmtDraft(by)}, 2 hours before Round ${F} starts.`);return}}
+    const pin=pinnedSeason(false);await saveCfg({draftAt:ts,...(pin?{season:{...(S.cfg.season||{}),...pin}}:{})},`Draft set for ${fmtDraft(ts)}`);return}
   if(a==='clearDraftAt'){await saveCfg({draftAt:null},'Draft date cleared');return}
   if(a==='ordSel'){if(S.dragJustEnded)return;const i=+b.dataset.i;if(S.ordSel==null){S.ordSel=i;render();return}const j=S.ordSel;S.ordSel=null;if(i===j){render();return}await swapOrder(j,i);return}
   if(a==='injSet'){const pid=document.getElementById('injP').value,st=document.getElementById('injS').value,note=document.getElementById('injN').value.trim();const pl={...S.inj,[pid]:{s:st,note,manual:true,ts:Date.now()}};S.inj=pl;render();await write(()=>saveInj(pl),`${P()[pid]?.name||pid} marked ${INJL[st]}`);return}
@@ -2486,7 +2499,9 @@ V.addEventListener('click',async e=>{
   if(a==='rmCoach'){const id=b.dataset.c;if(id.startsWith('j_')){const u=id.slice(2);await write(async()=>{await db.doc(LP('coachlu/'+u)).delete();await saveCfg({order:coachOrder().filter(x=>x!==id)})},'Coach removed');return}await saveCfg({coaches:RAWCOACHES.filter(c=>c.id!==id),order:coachOrder().filter(x=>x!==id)},'Coach removed')}
   if(a==='ordUp'||a==='ordDn'){const o=coachOrder();const i=+b.dataset.i,j=a==='ordUp'?i-1:i+1;[o[i],o[j]]=[o[j],o[i]];await saveCfg({order:o})}
   if(a==='shuffle'){const o=coachOrder();for(let i=o.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[o[i],o[j]]=[o[j],o[i]]}await saveCfg({order:o},'Draft order randomized')}
-  if(a==='saveSeason'){const sd=S.sd;const so=seasonOpts(leagueSize(),sd);await saveCfg({season:{reg:so.reg,poStart:so.poStart,poEnd:so.poEnd,poGap:so.gap,...(so.legacy?{}:{first:so.first})}},'Season format saved');S.resRound=null;return}
+  if(a==='saveSeason'){const sd=S.sd;const so=seasonOpts(leagueSize(),sd);const noDraft=!(S.draft.picks||[]).length;
+    if(noDraft&&!so.legacy&&draftBy(so.first)<=Date.now()){toast(`Too late to draft for Round ${so.first}. Start at Round ${nextOpenRound()} or later.`);return}
+    const late=noDraft&&S.cfg.draftAt&&S.cfg.draftAt>draftBy(so.first);await saveCfg({season:seasonDoc(so)},late?`Saved. The draft date is now too late: move it to ${fmtDraft(draftBy(so.first))} or earlier`:'Season format saved');S.resRound=null;return}
   if(a==='saveName'){const n=document.getElementById('lgN').value.trim()||'B1G Hoops Fantasy League';await saveCfg({name:n},'Saved');if(MULTI)db.doc('leagues/'+LEAGUE_ID).update({name:n}).catch(()=>{})}
   if(a==='addPlayer'){const n=document.getElementById('npN').value.trim();if(!n){toast('Enter a player name.');return}const t=document.getElementById('npT').value;const id=slug(n)+'-'+t.toLowerCase();
     if(P()[id]){toast(`${n} is already in the pool.`);return}
@@ -2500,6 +2515,7 @@ V.addEventListener('click',async e=>{
   if(a==='editPick'){S.editPick=+b.dataset.i;S.fixFilter='';render();window.scrollTo(0,0);return}
   if(a==='cancelFix'){S.editPick=null;render();return}
   if(a==='fixPick'){await fixPick(S.editPick,b.dataset.k);return}
+  if(a==='clockStart'&&!(S.draft.picks||[]).length){if(draftTooLate())return;await pinSeason()}
   if(a==='clockStart'||a==='clockReset'){await write(()=>db.doc(LP('league/draft')).set({picks:[...(S.draft.picks||[])],clock:runClock()}),a==='clockStart'?'Clock started':'Clock restarted')}
   if(a==='clockStop'){await write(()=>db.doc(LP('league/draft')).set({picks:[...(S.draft.picks||[])],clock:{state:'off'}}),'Clock stopped. Setup is still open.');return}
   if(a==='clockPause'){const left=clockLeft()??pickSec()*1000;await write(()=>db.doc(LP('league/draft')).set({picks:[...(S.draft.picks||[])],clock:{state:'paused',left}}),'Clock paused')}
@@ -2618,10 +2634,12 @@ V.addEventListener('dragover',e=>{if(!S.drag)return;const c=e.target.closest?.('
 V.addEventListener('drop',async e=>{if(!S.drag)return;const c=e.target.closest?.('[draggable=true][data-zone]');if(!c)return;e.preventDefault();const from=S.drag;S.drag=null;const to={zone:c.dataset.zone,i:+c.dataset.i};if(from.zone===to.zone&&from.i===to.i)return;if(from.zone==='ord'||to.zone==='ord'){if(from.zone==='ord'&&to.zone==='ord'){S.ordSel=null;await swapOrder(from.i,to.i)}return}S.lineupSel=null;await swapSlots(S.rosterView,from,to)});
 async function swapOrder(i,j){if((S.draft.picks||[]).length){toast('The draft order is locked once the draft starts.');return}const o=coachOrder();[o[i],o[j]]=[o[j],o[i]];S.cfg={...S.cfg,order:o};render();await saveCfg({order:o},`${coachName(o[j])} and ${coachName(o[i])} swapped picks`)}
 V.addEventListener('keydown',e=>{const c=e.target.closest?.('.pcard[data-act]');if(c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();c.click()}});
+function draftTooLate(){const F=seasonFirst();if(draftBy(F)>Date.now())return false;toast(`Too late to draft for Round ${F}: the draft had to start by ${fmtDraft(draftBy(F))}. In League Setup, Step 3, change Season starts to Round ${nextOpenRound()} or later.`);return true}
 async function makePick(k){
   if(S.picking)return;
   const ids=coachOrder();const n=ids.length;const picks=[...(S.draft.picks||[])];const i=picks.length;
   if(i>=n*DRN()){toast('The draft is complete.');return}
+  if(!i){if(draftTooLate())return;await pinSeason()}
   const cid=pickCoach(i,ids);
   if(picks.some(p=>p.k===k)||ownerMap()[k]){toast(`${itemText(k)} is already drafted.`);return}
   const [t]=k.split(':');const nd=needs(cid);
