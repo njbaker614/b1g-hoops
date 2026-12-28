@@ -1,11 +1,12 @@
 {
- "asOf": "Dec 27, 2026",
- "updatedAt": "2026-12-27T11:37:49Z",
+ "asOf": "Dec 28, 2026",
+ "updatedAt": "2026-12-28T11:38:08Z",
  "players": {
   "eric-reibe-usc": {
    "s": "O",
-   "note": "Foot, expected out until the end of the calendar year.",
-   "src": "Covers"
+   "note": "Foot surgery July 31, expected to return in January but no official date.",
+   "src": "Covers, USC Athletics, FanRecap",
+   "ts": 1798457888117
   },
   "jack-janicki-wis": {
    "s": "O",
@@ -168,9 +169,9 @@
   },
   "jaeden-mustaf-ind": {
    "s": "Q",
-   "note": "Right leg injury Dec 22 vs Fairleigh Dickinson; more testing planned and coach says his availability will not be known for a little bit, next game Jan 2 vs USC.",
-   "src": "Yahoo Sports, Indiana Daily Student",
-   "ts": 1798112285224
+   "note": "Right leg injury Dec 22 vs Fairleigh Dickinson; no test results or timeline reported yet, next game Jan 2 vs USC.",
+   "src": "Yahoo Sports, Indiana Daily Student, On3",
+   "ts": 1798457888117
   }
  }
 }
