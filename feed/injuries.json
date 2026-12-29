@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 28, 2026",
- "updatedAt": "2026-12-28T11:38:08Z",
+ "asOf": "Dec 29, 2026",
+ "updatedAt": "2026-12-29T11:38:12Z",
  "players": {
   "eric-reibe-usc": {
    "s": "O",
@@ -61,9 +61,9 @@
   },
   "moustapha-thiam-mich": {
    "s": "D",
-   "note": "Ankle injury, missed a third straight game Dec 21; coach says he is nearing a return.",
-   "src": "Maize n Brew, Detroit Sports Nation, Covers",
-   "ts": 1798025906601
+   "note": "Ankle injury, has missed three straight games; still ramping up, report says Michigan hopes to have him back Jan 5 at Nebraska.",
+   "src": "Hoops HQ, Yahoo Sports, Covers",
+   "ts": 1798544292000
   },
   "jake-west-nu": {
    "s": "D",
@@ -109,9 +109,9 @@
   },
   "trent-perry-ucla": {
    "s": "Q",
-   "note": "Groin injury, missed the Dec 19 and Dec 22 games but has returned to practice; coach says he hopes Perry plays Dec 29 vs San Diego State but will not rush him.",
+   "note": "Groin injury, missed the last two games but is practicing; coach said \"We'll see\" about tonight, Dec 29, vs San Diego State.",
    "src": "Sports Illustrated (UCLA), Yahoo Sports",
-   "ts": 1798371469328
+   "ts": 1798544292000
   },
   "ivan-juric-psu": {
    "s": "D",
@@ -132,10 +132,10 @@
    "ts": 1798025906601
   },
   "joseph-hartman-mich": {
-   "s": "Q",
-   "note": "Aggravated a shoulder injury Dec 21 vs Detroit Mercy and did not return; awaiting imaging.",
-   "src": "Maize n Brew, Yahoo Sports",
-   "ts": 1798025906601
+   "s": "O",
+   "note": "Right shoulder surgery planned for early January, out for the season with a four to six month recovery.",
+   "src": "Yahoo Sports, The Detroit News",
+   "ts": 1798544292000
   },
   "andrew-meadow-ore": {
    "s": "D",
