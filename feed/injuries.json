@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 29, 2026",
- "updatedAt": "2026-12-29T11:38:12Z",
+ "asOf": "Dec 30, 2026",
+ "updatedAt": "2026-12-30T11:38:58Z",
  "players": {
   "eric-reibe-usc": {
    "s": "O",
@@ -27,9 +27,9 @@
   },
   "jasper-johnson-ore": {
    "s": "O",
-   "note": "Wrist injury, interim coach Tony Stubblefield says he will miss an extended stretch; out Dec 5 vs USC.",
-   "src": "Yahoo Sports, Covers, box scores",
-   "ts": 1796470648608
+   "note": "Wrist injury with no clear timetable; ruled out for today, Dec 30, at Ohio State.",
+   "src": "Fox Sports (Big Ten availability report), Covers",
+   "ts": 1798630738589
   },
   "luke-mceldon-nu": {
    "s": "O",
@@ -49,9 +49,9 @@
   },
   "taylor-bol-bowen-ore": {
    "s": "O",
-   "note": "Had his appendix removed, coach says he will miss an extended stretch.",
-   "src": "Covers, BVM Sports",
-   "ts": 1797593887283
+   "note": "Had his appendix removed and is still recovering; ruled out for today, Dec 30, at Ohio State.",
+   "src": "Fox Sports (Big Ten availability report), Covers",
+   "ts": 1798630738589
   },
   "jacob-lanier-neb": {
    "s": "O",
@@ -65,12 +65,6 @@
    "src": "Hoops HQ, Yahoo Sports, Covers",
    "ts": 1798544292000
   },
-  "jake-west-nu": {
-   "s": "D",
-   "note": "Knee bone bruise suffered Dec 5 vs BYU, missed the Dec 16 and Dec 20 games; no return date.",
-   "src": "Inside NU, Yahoo Sports",
-   "ts": 1797939500055
-  },
   "vaughn-karvala-ind": {
    "s": "O",
    "note": "Leg injury, expected to miss an extended period.",
@@ -79,21 +73,21 @@
   },
   "mady-traore-uw": {
    "s": "O",
-   "note": "Knee injury that needed a procedure, expected to miss at least four to six weeks.",
+   "note": "Knee injury that needed a procedure; coach says he is out until a checkup around the first week of February.",
    "src": "Yahoo Sports, Covers",
-   "ts": 1797939500055
+   "ts": 1798630738589
   },
   "eric-freeny-ucla": {
-   "s": "D",
-   "note": "Undisclosed injury, ruled out since late November with no return timeline; has not played this season.",
-   "src": "Covers, box scores",
-   "ts": 1797593887283
+   "s": "O",
+   "note": "Away from the team since October with an undisclosed medical issue and may not play this season; Covers still lists him out.",
+   "src": "RotoWire, 247Sports, Covers",
+   "ts": 1798630738589
   },
   "andrew-mckeever-iowa": {
-   "s": "D",
-   "note": "Lingering back injury, missed the Dec 17 and Dec 21 games; no return date.",
-   "src": "Hawk Fanatic, box scores",
-   "ts": 1798025906601
+   "s": "O",
+   "note": "Back surgery Dec 28, out at least six weeks; coach assumes he will not play again this season.",
+   "src": "The Gazette, The Daily Iowan, Yahoo Sports",
+   "ts": 1798630738589
   },
   "trey-thompson-iowa": {
    "s": "D",
@@ -103,15 +97,9 @@
   },
   "rodney-rice-usc": {
    "s": "D",
-   "note": "Bone bruise in his knee, missed the Dec 22 game, his third absence in four games; coach has no timeline for his return.",
-   "src": "Yahoo Sports",
-   "ts": 1798112285224
-  },
-  "trent-perry-ucla": {
-   "s": "Q",
-   "note": "Groin injury, missed the last two games but is practicing; coach said \"We'll see\" about tonight, Dec 29, vs San Diego State.",
-   "src": "Sports Illustrated (UCLA), Yahoo Sports",
-   "ts": 1798544292000
+   "note": "Bone bruise in his knee, has missed three straight games; coach has no timeline and his status is unclear for tonight, Dec 30, at Purdue.",
+   "src": "Yahoo Sports, Field Level Media",
+   "ts": 1798630738589
   },
   "ivan-juric-psu": {
    "s": "D",
@@ -119,29 +107,17 @@
    "src": "Onward State, Sports Illustrated (Penn State)",
    "ts": 1798371469328
   },
-  "jasir-rencher-uw": {
-   "s": "D",
-   "note": "Missed the Dec 19 game vs Baylor after playing Dec 13; no reason reported.",
-   "src": "Box scores",
-   "ts": 1797853103919
-  },
   "jp-estrella-mich": {
-   "s": "D",
-   "note": "Bruised shooting hand, sat out the Dec 21 game; expects to be ready for the next game vs Toledo.",
+   "s": "Q",
+   "note": "Bruised shooting hand, sat out the Dec 21 game; coach expected him back for today, Dec 30, vs Toledo but it is not confirmed.",
    "src": "Maize n Brew, Detroit Sports Nation",
-   "ts": 1798025906601
+   "ts": 1798630738589
   },
   "joseph-hartman-mich": {
    "s": "O",
    "note": "Right shoulder surgery planned for early January, out for the season with a four to six month recovery.",
    "src": "Yahoo Sports, The Detroit News",
    "ts": 1798544292000
-  },
-  "andrew-meadow-ore": {
-   "s": "D",
-   "note": "Upper body injury, sat out the Dec 20 game vs Portland State; no return date reported.",
-   "src": "GoDucks.com",
-   "ts": 1797939500055
   },
   "pharaoh-compton-ore": {
    "s": "Q",
@@ -151,27 +127,39 @@
   },
   "grayson-grove-minn": {
    "s": "D",
-   "note": "Minor upper body injury, sat out the Dec 20 game vs Alcorn State; coach wants him rested for the Jan 3 Big Ten game.",
-   "src": "247Sports, Sports Illustrated (Gophers)",
-   "ts": 1797939500055
-  },
-  "luke-ertel-pur": {
-   "s": "D",
-   "note": "Sprained right ankle suffered Dec 19 vs Colorado, sat out the Dec 21 game; no return date, next game Dec 30 vs USC.",
-   "src": "Yahoo Sports, Purdue Exponent",
-   "ts": 1798025906601
+   "note": "Back or upper body injury, missed the Dec 20 and Dec 29 games; coach hopes he is back for Big Ten play and will test it this week.",
+   "src": "On3, Fox Sports",
+   "ts": 1798630738589
   },
   "alijah-arenas-usc": {
    "s": "D",
-   "note": "Shoulder injury, late scratch for the Dec 22 game vs Western Michigan; coach has no timeline for his return.",
-   "src": "Yahoo Sports, Heavy",
-   "ts": 1798112285224
+   "note": "Shoulder injury, missed the Dec 22 game; coach has no timeline and his status is unclear for tonight, Dec 30, at Purdue.",
+   "src": "Yahoo Sports, Field Level Media",
+   "ts": 1798630738589
   },
   "jaeden-mustaf-ind": {
    "s": "Q",
-   "note": "Right leg injury Dec 22 vs Fairleigh Dickinson; no test results or timeline reported yet, next game Jan 2 vs USC.",
-   "src": "Yahoo Sports, Indiana Daily Student, On3",
-   "ts": 1798457888117
+   "note": "Right leg injury Dec 22 vs Fairleigh Dickinson, still being evaluated; coach is hopeful he returns sooner than later, next game Jan 2 vs USC.",
+   "src": "The Daily Hoosier, Indiana Daily Student",
+   "ts": 1798630738589
+  },
+  "wesley-yates-iii-uw": {
+   "s": "D",
+   "note": "Flu and a knock from the Dec 19 game vs Baylor, missed the Dec 28 game vs Cornell; listed as day to day.",
+   "src": "Yahoo Sports",
+   "ts": 1798630738589
+  },
+  "tristan-devers-uw": {
+   "s": "D",
+   "note": "Flu, missed the Dec 28 game vs Cornell; no return date reported.",
+   "src": "Yahoo Sports",
+   "ts": 1798630738589
+  },
+  "nikola-dzepina-uw": {
+   "s": "Q",
+   "note": "Apparent ankle sprain, left the Dec 28 game vs Cornell after seven minutes; no update from the coach yet.",
+   "src": "Yahoo Sports",
+   "ts": 1798630738589
   }
  }
 }
