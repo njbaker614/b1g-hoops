@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 30, 2026",
- "updatedAt": "2026-12-30T11:38:58Z",
+ "asOf": "Dec 31, 2026",
+ "updatedAt": "2026-12-31T11:38:21Z",
  "players": {
   "eric-reibe-usc": {
    "s": "O",
@@ -27,9 +27,9 @@
   },
   "jasper-johnson-ore": {
    "s": "O",
-   "note": "Wrist injury with no clear timetable; ruled out for today, Dec 30, at Ohio State.",
-   "src": "Fox Sports (Big Ten availability report), Covers",
-   "ts": 1798630738589
+   "note": "Wrist injury with no clear timetable; was ruled out for the Dec 30 game at Ohio State.",
+   "src": "Fox Sports (Big Ten availability report), Athlon Sports, Covers",
+   "ts": 1798717101039
   },
   "luke-mceldon-nu": {
    "s": "O",
@@ -49,21 +49,15 @@
   },
   "taylor-bol-bowen-ore": {
    "s": "O",
-   "note": "Had his appendix removed and is still recovering; ruled out for today, Dec 30, at Ohio State.",
-   "src": "Fox Sports (Big Ten availability report), Covers",
-   "ts": 1798630738589
+   "note": "Had his appendix removed and is still recovering; was ruled out for the Dec 30 game at Ohio State.",
+   "src": "Fox Sports (Big Ten availability report), Athlon Sports, Covers",
+   "ts": 1798717101039
   },
   "jacob-lanier-neb": {
    "s": "O",
    "note": "Sprained right MCL suffered Nov 25 vs Southern, expected out six to eight weeks.",
    "src": "Huskers.com, WOWT",
    "ts": 1796557036988
-  },
-  "moustapha-thiam-mich": {
-   "s": "D",
-   "note": "Ankle injury, has missed three straight games; still ramping up, report says Michigan hopes to have him back Jan 5 at Nebraska.",
-   "src": "Hoops HQ, Yahoo Sports, Covers",
-   "ts": 1798544292000
   },
   "vaughn-karvala-ind": {
    "s": "O",
@@ -89,18 +83,6 @@
    "src": "The Gazette, The Daily Iowan, Yahoo Sports",
    "ts": 1798630738589
   },
-  "trey-thompson-iowa": {
-   "s": "D",
-   "note": "Missed the Dec 17 and Dec 21 games; no reason reported.",
-   "src": "Box scores",
-   "ts": 1798025906601
-  },
-  "rodney-rice-usc": {
-   "s": "D",
-   "note": "Bone bruise in his knee, has missed three straight games; coach has no timeline and his status is unclear for tonight, Dec 30, at Purdue.",
-   "src": "Yahoo Sports, Field Level Media",
-   "ts": 1798630738589
-  },
   "ivan-juric-psu": {
    "s": "D",
    "note": "Back injury, missed the Dec 19 and Dec 22 games; coach could not say if he is on track to play Jan 2 vs Oregon.",
@@ -109,9 +91,9 @@
   },
   "jp-estrella-mich": {
    "s": "Q",
-   "note": "Bruised shooting hand, sat out the Dec 21 game; coach expected him back for today, Dec 30, vs Toledo but it is not confirmed.",
-   "src": "Maize n Brew, Detroit Sports Nation",
-   "ts": 1798630738589
+   "note": "Bruised right (shooting) hand, jammed it again in practice and missed the Dec 21 and Dec 30 games; coach says he is likely back Jan 2 vs Washington.",
+   "src": "Detroit Sports Nation, Yahoo Sports",
+   "ts": 1798717101039
   },
   "joseph-hartman-mich": {
    "s": "O",
@@ -119,29 +101,17 @@
    "src": "Yahoo Sports, The Detroit News",
    "ts": 1798544292000
   },
-  "pharaoh-compton-ore": {
-   "s": "Q",
-   "note": "Left the Dec 20 game vs Portland State after a hard fall and did not return; no update yet.",
-   "src": "GoDucks.com, ByteWire News",
-   "ts": 1797939500055
-  },
   "grayson-grove-minn": {
    "s": "D",
    "note": "Back or upper body injury, missed the Dec 20 and Dec 29 games; coach hopes he is back for Big Ten play and will test it this week.",
    "src": "On3, Fox Sports",
    "ts": 1798630738589
   },
-  "alijah-arenas-usc": {
-   "s": "D",
-   "note": "Shoulder injury, missed the Dec 22 game; coach has no timeline and his status is unclear for tonight, Dec 30, at Purdue.",
-   "src": "Yahoo Sports, Field Level Media",
-   "ts": 1798630738589
-  },
   "jaeden-mustaf-ind": {
    "s": "Q",
-   "note": "Right leg injury Dec 22 vs Fairleigh Dickinson, still being evaluated; coach is hopeful he returns sooner than later, next game Jan 2 vs USC.",
-   "src": "The Daily Hoosier, Indiana Daily Student",
-   "ts": 1798630738589
+   "note": "Right leg injury Dec 22 vs Fairleigh Dickinson, still being evaluated; pregame warmups Jan 2 vs USC should decide his status.",
+   "src": "The Daily Hoosier, Hoosier State of Mind, Ball Exclusives",
+   "ts": 1798717101039
   },
   "wesley-yates-iii-uw": {
    "s": "D",
@@ -160,6 +130,24 @@
    "note": "Apparent ankle sprain, left the Dec 28 game vs Cornell after seven minutes; no update from the coach yet.",
    "src": "Yahoo Sports",
    "ts": 1798630738589
+  },
+  "ethan-taylor-msu": {
+   "s": "D",
+   "note": "Tweaked a nerve in his back during warmups and missed the Dec 29 game vs Penn; coach does not think it is serious but cannot guarantee he plays next at Nebraska.",
+   "src": "Yahoo Sports, RotoWire",
+   "ts": 1798717101039
+  },
+  "andre-mills-md": {
+   "s": "D",
+   "note": "Did not play Dec 29 vs Radford; coach called him banged up and gave no injury details or timeline.",
+   "src": "Testudo Times, Yahoo Sports",
+   "ts": 1798717101039
+  },
+  "kaden-house-md": {
+   "s": "D",
+   "note": "Did not dress Dec 29 vs Radford; coach called him banged up and gave no injury details or timeline.",
+   "src": "Testudo Times, Yahoo Sports",
+   "ts": 1798717101039
   }
  }
 }
