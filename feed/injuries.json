@@ -1,6 +1,6 @@
 {
- "asOf": "Dec 31, 2026",
- "updatedAt": "2026-12-31T11:38:21Z",
+ "asOf": "Jan 1, 2027",
+ "updatedAt": "2027-01-01T11:38:29Z",
  "players": {
   "eric-reibe-usc": {
    "s": "O",
@@ -33,8 +33,9 @@
   },
   "luke-mceldon-nu": {
    "s": "O",
-   "note": "Personal matter, out indefinitely.",
-   "src": "Covers"
+   "note": "Personal matter, on leave since the opener; the program says he will not return this season.",
+   "src": "Inside NU, Covers",
+   "ts": 1798803509483
   },
   "prince-alexander-moody-ind": {
    "s": "D",
@@ -44,8 +45,9 @@
   },
   "ryan-soulis-nu": {
    "s": "O",
-   "note": "Foot, will miss an extended period.",
-   "src": "Covers"
+   "note": "Foot injury from Nov 13 vs DePaul that requires surgery, out indefinitely and likely for multiple months.",
+   "src": "Inside NU, Yahoo Sports, Covers",
+   "ts": 1798803509483
   },
   "taylor-bol-bowen-ore": {
    "s": "O",
@@ -109,9 +111,9 @@
   },
   "jaeden-mustaf-ind": {
    "s": "Q",
-   "note": "Right leg injury Dec 22 vs Fairleigh Dickinson, still being evaluated; pregame warmups Jan 2 vs USC should decide his status.",
-   "src": "The Daily Hoosier, Hoosier State of Mind, Ball Exclusives",
-   "ts": 1798717101039
+   "note": "Right leg injury Dec 22 vs Fairleigh Dickinson; coach says it is not long term, but his status for Jan 2 vs USC is uncertain.",
+   "src": "The Daily Hoosier, On3, Hoosier State of Mind",
+   "ts": 1798803509483
   },
   "wesley-yates-iii-uw": {
    "s": "D",
