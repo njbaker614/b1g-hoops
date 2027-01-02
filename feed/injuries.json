@@ -1,6 +1,6 @@
 {
- "asOf": "Jan 1, 2027",
- "updatedAt": "2027-01-01T11:38:29Z",
+ "asOf": "Jan 2, 2027",
+ "updatedAt": "2027-01-02T11:38:16Z",
  "players": {
   "eric-reibe-usc": {
    "s": "O",
@@ -87,9 +87,9 @@
   },
   "ivan-juric-psu": {
    "s": "D",
-   "note": "Back injury, missed the Dec 19 and Dec 22 games; coach could not say if he is on track to play Jan 2 vs Oregon.",
-   "src": "Onward State, Sports Illustrated (Penn State)",
-   "ts": 1798371469328
+   "note": "Back injury, missed the Dec 19 and Dec 22 games; reports conflict on whether he can play Jan 2 vs Oregon.",
+   "src": "Black Shoe Diaries, RotoWire, Picks and Parlays",
+   "ts": 1798889896115
   },
   "jp-estrella-mich": {
    "s": "Q",
@@ -111,15 +111,15 @@
   },
   "jaeden-mustaf-ind": {
    "s": "Q",
-   "note": "Right leg injury Dec 22 vs Fairleigh Dickinson; coach says it is not long term, but his status for Jan 2 vs USC is uncertain.",
-   "src": "The Daily Hoosier, On3, Hoosier State of Mind",
-   "ts": 1798803509483
+   "note": "Right leg injury Dec 22 vs Fairleigh Dickinson; officially listed as questionable for Jan 2 vs USC.",
+   "src": "The Daily Hoosier",
+   "ts": 1798889896115
   },
   "wesley-yates-iii-uw": {
    "s": "D",
-   "note": "Flu and a knock from the Dec 19 game vs Baylor, missed the Dec 28 game vs Cornell; listed as day to day.",
-   "src": "Yahoo Sports",
-   "ts": 1798630738589
+   "note": "Flu and a mild calf issue, missed the Dec 28 game vs Cornell; coach did not say if he can play Jan 2 at Michigan.",
+   "src": "Yahoo Sports, Sureno, Covers",
+   "ts": 1798889896115
   },
   "tristan-devers-uw": {
    "s": "D",
@@ -129,15 +129,15 @@
   },
   "nikola-dzepina-uw": {
    "s": "Q",
-   "note": "Apparent ankle sprain, left the Dec 28 game vs Cornell after seven minutes; no update from the coach yet.",
+   "note": "Sprained ankle Dec 28 vs Cornell; coach says he is doing a little better, but he was not practicing as of Wednesday and is uncertain for Jan 2 at Michigan.",
    "src": "Yahoo Sports",
-   "ts": 1798630738589
+   "ts": 1798889896115
   },
   "ethan-taylor-msu": {
-   "s": "D",
-   "note": "Tweaked a nerve in his back during warmups and missed the Dec 29 game vs Penn; coach does not think it is serious but cannot guarantee he plays next at Nebraska.",
-   "src": "Yahoo Sports, RotoWire",
-   "ts": 1798717101039
+   "s": "Q",
+   "note": "Tweaked a nerve in his back and missed the Dec 29 game vs Penn; practiced some Thursday and is expected to be available at Nebraska.",
+   "src": "Yahoo Sports",
+   "ts": 1798889896115
   },
   "andre-mills-md": {
    "s": "D",
@@ -150,6 +150,12 @@
    "note": "Did not dress Dec 29 vs Radford; coach called him banged up and gave no injury details or timeline.",
    "src": "Testudo Times, Yahoo Sports",
    "ts": 1798717101039
+  },
+  "filip-jovic-ucla": {
+   "s": "Q",
+   "note": "Left the Dec 29 game vs San Diego State injured after three minutes and hopped to the locker room; no update found yet.",
+   "src": "Yahoo Sports",
+   "ts": 1798889896115
   }
  }
 }
